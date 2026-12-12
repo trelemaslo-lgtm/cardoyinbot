@@ -1,0 +1,26 @@
+name = "card-arena-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ENVIRONMENT = "production"
+# Comma-separated list of allowed browser origins (your Cloudflare Pages domain).
+ALLOWED_ORIGINS = "https://card-arena.pages.dev"
+# initData older than this is rejected (seconds). Telegram re-signs on each Mini App launch.
+INIT_DATA_MAX_AGE_S = "86400"
+SESSION_TTL_S = "43200"
+
+# Cloudflare Workers Rate Limiting binding (available on the free plan).
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "AUTH_RATE_LIMITER"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
+
+# Secrets — set with `wrangler secret put <NAME>`, never commit them:
+#   TELEGRAM_BOT_TOKEN, SESSION_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY

@@ -1,0 +1,31 @@
+{
+  "name": "card-arena",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev:app": "pnpm --filter @card-arena/miniapp dev",
+    "dev:api": "pnpm --filter @card-arena/api dev",
+    "dev:bot": "pnpm --filter @card-arena/telegram-bot dev",
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:test": "bash scripts/test-migrations.sh",
+    "sign-init-data": "tsx scripts/sign-init-data.ts",
+    "dev:db-shim": "tsx scripts/dev-postgrest.ts"
+  },
+  "devDependencies": {
+    "@card-arena/shared-types": "workspace:*",
+    "@types/pg": "^8.23.1",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

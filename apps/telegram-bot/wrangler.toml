@@ -1,0 +1,15 @@
+name = "card-arena-bot"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Public HTTPS URL of the Mini App (Cloudflare Pages).
+MINIAPP_URL = "https://card-arena.pages.dev"
+# Bot username without @, and the Mini App short name configured in @BotFather (/newapp).
+BOT_USERNAME = "CardArenaBot"
+MINIAPP_SHORT_NAME = "play"
+
+# Secrets (wrangler secret put):
+#   TELEGRAM_BOT_TOKEN       — from @BotFather
+#   TELEGRAM_WEBHOOK_SECRET  — random string; Telegram echoes it in X-Telegram-Bot-Api-Secret-Token
+#   INTERNAL_NOTIFY_SECRET   — shared with the game-server/api Workers for /internal/notify

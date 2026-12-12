@@ -1,0 +1,86 @@
+import { motion } from 'framer-motion';
+import { ChevronRight, Gamepad2, Plus, Settings, Swords, Trophy, User, Users, Crown } from 'lucide-react';
+import { leagueForRating } from '@card-arena/shared-types';
+import { Link, useNavigate } from 'react-router';
+import { CardFan } from '../components/CardFan';
+import { LevelBar } from '../components/LevelBar';
+import { Button, Glass, SectionTitle } from '../components/ui';
+import { haptic } from '../lib/telegram';
+import { useMe } from '../state/session';
+
+const TILES = [
+  { to: '/games', label: 'Игры', hint: '4 классические игры', icon: Gamepad2 },
+  { to: '/friends', label: 'Друзья', hint: 'Пригласить и играть', icon: Users },
+  { to: '/tournaments', label: 'Турниры', hint: 'Сетки и призы', icon: Crown },
+  { to: '/leaderboard', label: 'Рейтинг', hint: 'Лучшие игроки', icon: Trophy },
+  { to: '/profile', label: 'Профиль', hint: 'Статистика', icon: User },
+  { to: '/settings', label: 'Настройки', hint: 'Тема, звук, карты', icon: Settings },
+] as const;
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 6) return 'Доброй ночи';
+  if (h < 12) return 'Доброе утро';
+  if (h < 18) return 'Добрый день';
+  return 'Добрый вечер';
+}
+
+export function HomePage() {
+  const me = useMe();
+  const navigate = useNavigate();
+  const bestRating = Math.max(...me.stats.map((s) => s.rating), 1000);
+  const league = leagueForRating(bestRating);
+  const totalWins = me.stats.reduce((a, s) => a + s.wins, 0);
+  const totalPlayed = me.stats.reduce((a, s) => a + s.played, 0);
+
+  return (
+    <div>
+      <p className="text-sm text-muted">{greeting()},</p>
+      <h1 className="text-[30px] leading-tight font-extrabold tracking-tight">{me.user.firstName}</h1>
+
+      <Glass strong className="relative mt-5 overflow-hidden px-5 pt-6 pb-5">
+        <div className="pointer-events-none absolute -top-16 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-accent/20 blur-3xl" />
+        <CardFan skin={me.settings.cardSkin} fourColor={me.settings.fourColorSuits} />
+        <div className="relative mt-1 grid grid-cols-2 gap-3">
+          <Button onClick={() => navigate('/play')} icon={<Swords className="size-5" />}>
+            Играть
+          </Button>
+          <Button variant="secondary" onClick={() => navigate('/create')} icon={<Plus className="size-5" />}>
+            Комната
+          </Button>
+        </div>
+      </Glass>
+
+      <Glass className="mt-4 flex items-center gap-4 p-4" whileTap={{ scale: 0.98 }} onClick={() => { haptic.tap(); navigate('/profile'); }} role="button">
+        <div className="grid size-12 place-items-center rounded-2xl bg-accent/12 text-accent ring-1 ring-accent/25">
+          <Crown className="size-6" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="mb-2 flex items-baseline justify-between">
+            <span className="font-bold">Лига: {league.title}</span>
+            <span className="text-xs text-muted tabular-nums">{totalWins} побед · {totalPlayed} игр</span>
+          </div>
+          <LevelBar xp={me.user.xp} />
+        </div>
+      </Glass>
+
+      <SectionTitle>Разделы</SectionTitle>
+      <div className="grid grid-cols-2 gap-3">
+        {TILES.map((t, i) => (
+          <motion.div key={t.to} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 * i }}>
+            <Link to={t.to} onClick={() => haptic.tap()} className="glass group flex h-full flex-col rounded-3xl p-4 transition-transform active:scale-[0.97]">
+              <span className="mb-3 grid size-10 place-items-center rounded-xl bg-accent/12 text-accent">
+                <t.icon className="size-5" />
+              </span>
+              <span className="flex items-center justify-between font-bold">
+                {t.label}
+                <ChevronRight className="size-4 text-muted transition-transform group-active:translate-x-0.5" />
+              </span>
+              <span className="mt-0.5 text-xs text-muted">{t.hint}</span>
+            </Link>
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  );
+}

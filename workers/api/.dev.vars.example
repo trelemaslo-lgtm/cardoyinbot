@@ -1,0 +1,8 @@
+# Copy to .dev.vars for `wrangler dev`. Never commit .dev.vars.
+ENVIRONMENT=development
+ALLOWED_ORIGINS=http://localhost:5173
+TELEGRAM_BOT_TOKEN=123456:REPLACE_WITH_BOTFATHER_TOKEN
+# 32+ random bytes, e.g. `openssl rand -base64 48`
+SESSION_SECRET=REPLACE_WITH_LONG_RANDOM_STRING
+SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=REPLACE_WITH_SERVICE_ROLE_KEY
