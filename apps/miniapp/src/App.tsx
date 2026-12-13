@@ -20,6 +20,12 @@ const LeaderboardPage = lazy(() => import('./pages/Leaderboard').then((m) => ({ 
 const ProfilePage = lazy(() => import('./pages/Profile').then((m) => ({ default: m.ProfilePage })));
 const BotSetupPage = lazy(() => import('./pages/BotSetup').then((m) => ({ default: m.BotSetupPage })));
 const BotGamePage = lazy(() => import('./pages/BotGame').then((m) => ({ default: m.BotGamePage })));
+const KozelSetupPage = lazy(() => import('./pages/BotSetupMore').then((m) => ({ default: m.KozelSetupPage })));
+const G108SetupPage = lazy(() => import('./pages/BotSetupMore').then((m) => ({ default: m.G108SetupPage })));
+const ThousandSetupPage = lazy(() => import('./pages/BotSetupMore').then((m) => ({ default: m.ThousandSetupPage })));
+const KozelGamePage = lazy(() => import('./pages/KozelGame').then((m) => ({ default: m.KozelGamePage })));
+const G108GamePage = lazy(() => import('./pages/G108Game').then((m) => ({ default: m.G108GamePage })));
+const ThousandGamePage = lazy(() => import('./pages/ThousandGame').then((m) => ({ default: m.ThousandGamePage })));
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
 
 function Gate() {
@@ -46,6 +52,12 @@ function Gate() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/bot" element={<BotSetupPage />} />
           <Route path="/bot/game" element={<BotGamePage />} />
+          <Route path="/bot/kozel" element={<KozelSetupPage />} />
+          <Route path="/bot/kozel/play" element={<KozelGamePage />} />
+          <Route path="/bot/108" element={<G108SetupPage />} />
+          <Route path="/bot/108/play" element={<G108GamePage />} />
+          <Route path="/bot/1000" element={<ThousandSetupPage />} />
+          <Route path="/bot/1000/play" element={<ThousandGamePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

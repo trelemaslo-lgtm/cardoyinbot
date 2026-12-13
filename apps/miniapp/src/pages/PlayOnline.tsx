@@ -1,3 +1,4 @@
+import { BOT_PATH } from '../game/cards';
 import { Bot, Hash, Send, Shuffle, Swords } from 'lucide-react';
 import { GAMES, type GameType } from '@card-arena/shared-types';
 import { useState } from 'react';
@@ -52,10 +53,10 @@ export function PlayOnlinePage() {
           <span className="bg-accent-gradient grid size-11 place-items-center rounded-2xl text-on-accent"><Bot className="size-5" /></span>
           <div className="flex-1">
             <p className="font-bold">Игра с ботами · {selected.title}</p>
-            <p className="text-xs text-muted">{game === 'durak' ? '1–5 соперников, две сложности' : `Движок «${selected.title}» — фаза 3`}</p>
+            <p className="text-xs text-muted">{game === 'kozel' ? 'Вы с ботом-партнёром против двух ботов' : 'Боты-соперники, две сложности'}</p>
           </div>
         </div>
-        <Button className="mt-4" block locked={game !== 'durak'} icon={<Bot className="size-5" />} onClick={() => navigate('/bot')}>
+        <Button className="mt-4" block icon={<Bot className="size-5" />} onClick={() => navigate(BOT_PATH[game] ?? '/bot')}>
           Играть с ботами
         </Button>
       </Glass>

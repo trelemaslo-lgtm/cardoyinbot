@@ -1,3 +1,4 @@
+import { BOT_PATH } from '../game/cards';
 import { Bot, Layers, Plus, Swords, Users } from 'lucide-react';
 import { GAMES } from '@card-arena/shared-types';
 import { Navigate, useNavigate, useParams } from 'react-router';
@@ -39,18 +40,14 @@ export function GameDetailPage() {
         </>
       )}
 
-      {game.id === 'durak' && (
-        <Button className="mt-6" block onClick={() => navigate('/bot')} icon={<Bot className="size-5" />}>Играть с ботами</Button>
-      )}
+      <Button className="mt-6" block onClick={() => navigate(BOT_PATH[game.id] ?? '/bot')} icon={<Bot className="size-5" />}>Играть с ботами</Button>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <Button variant="secondary" onClick={() => navigate(`/play?game=${game.id}`)} icon={<Swords className="size-5" />}>Онлайн</Button>
         <Button variant="secondary" onClick={() => navigate(`/create?game=${game.id}`)} icon={<Plus className="size-5" />}>Комната</Button>
       </div>
       <div className="mt-4">
         <PhaseNotice phase={game.phase}>
-          {game.id === 'durak'
-            ? 'Игра с ботами уже доступна. Онлайн-комнаты с живыми соперниками подключаются в фазе 2.'
-            : `Движок «${game.title}» с настраиваемыми правилами подключается в фазе ${game.phase}.`}
+          Игра с ботами уже доступна. Онлайн-комнаты с живыми соперниками появятся в одном из следующих обновлений.
         </PhaseNotice>
       </div>
     </div>

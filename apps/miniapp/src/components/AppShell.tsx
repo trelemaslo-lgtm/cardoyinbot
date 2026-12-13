@@ -37,7 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [startParam, consumeStartParam, navigate]);
 
   // The game table is full-screen: no header, no bottom navigation.
-  if (location.pathname.startsWith('/bot/game')) {
+  if (/^\/bot\/(game|[a-z0-9]+\/play)/.test(location.pathname)) {
     return (
       <div className="h-full">
         <div className="ca-backdrop" />

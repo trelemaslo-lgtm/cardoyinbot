@@ -25,3 +25,6 @@ export function sortHand(hand: Card[], trump: Suit): Card[] {
 
 export const SUIT_NAME: Record<Suit, string> = { spades: 'пики', hearts: 'черви', diamonds: 'бубны', clubs: 'трефы' };
 export const SUIT_SYMBOL: Record<Suit, string> = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
+
+/** Setup page of the play-vs-bots mode for each game. */
+export const BOT_PATH: Record<string, string> = { durak: '/bot', kozel: '/bot/kozel', game108: '/bot/108', thousand: '/bot/1000' };

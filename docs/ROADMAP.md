@@ -28,10 +28,17 @@ Each phase ends with a working, tested project.
 - Client: game table, drag/tap to play, animations, reconnection UI
 - Results → `game_history`, statistics, XP, rating
 
-## Phase 3 — Козёл, 108, Тысяча
+## Phase 3 — Козёл, 108, Тысяча (in progress)
 
-Engines with documented, configurable regional variants and independent test suites. Then wire them into
-rooms. Team seating for Козёл; bidding UI for Тысяча.
+- ✅ Engines in `packages/game-engines/src/{kozel,g108,thousand}`. Each file's header documents the exact
+  variant it implements, and the same text is shown to players before a game. Options:
+  - Козёл: trump suit, obligatory trumping
+  - 108: exact-108 reset
+  - Тысяча: bid step, barrel, bolts, 555
+- ✅ Bots and the play-vs-bots mode: `/bot/kozel`, `/bot/108` and `/bot/1000`, with team seating for Козёл
+  and the bidding/прикуп UI for Тысяча. Tests in `tests/unit/trick-games.test.ts` include full bot-vs-bot
+  games.
+- ⏳ Online rooms for all four games (same engines inside Durable Objects).
 
 ## Phase 4 — Social and progression
 
