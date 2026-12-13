@@ -3,7 +3,7 @@ import { createRng, ONLINE_GAMES, kozelBotClaim, type OnlineGameId } from '@card
 
 const CASES: [OnlineGameId, number, string][] = [
   ['durak', 2, 'podkidnoy'], ['durak', 4, 'perevodnoy'], ['durak', 6, 'podkidnoy'],
-  ['kozel', 4, 'classic'],
+  ['kozel', 4, 'classic'], ['kozel', 2, 'classic'],
   ['game108', 2, 'classic'], ['game108', 5, 'classic'],
   ['thousand', 2, 'classic'], ['thousand', 3, 'classic'], ['thousand', 4, 'classic'],
 ];
@@ -20,7 +20,7 @@ describe('online adapters', () => {
         const seats = g.awaiting(s);
         expect(seats.length).toBeGreaterThan(0);
         const seat = seats[Math.floor(rng() * seats.length)]!;
-        const a = (id === 'kozel' ? kozelBotClaim(s as never, (seat + 1) % 4, rng) : null) ?? g.auto(s, seat, rng);
+        const a = (id === 'kozel' ? kozelBotClaim(s as never, (seat + 1) % n, rng) : null) ?? g.auto(s, seat, rng);
         expect(a).not.toBeNull();
         s = g.apply(s, a);
         expect(++steps).toBeLessThan(100_000);

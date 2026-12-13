@@ -95,6 +95,11 @@ export function createApp() {
       if (reason === 'user_not_found') return fail(c, 404, 'not_found', reason);
       return fail(c, 403, 'forbidden', reason);
     }
+    if (err instanceof DbError && (err.code === 'PGRST202' || err.code === '42883' || err.code === '42P01')) {
+      // A function/table the code expects does not exist: the database migration was not applied.
+      console.error('db schema missing', err.code, err.message);
+      return fail(c, 503, 'internal', 'database migration missing: run database/migrations/0004_online.sql');
+    }
     if (err instanceof DbError) {
       console.error('db error', err.status, err.code, err.message);
       return fail(c, 503, 'internal', 'database unavailable');
@@ -368,6 +373,7 @@ export function validateRoomOptions(b: Partial<CreateRoomRequest>): RoomOptions 
   const variant = typeof b.variant === 'string' && g.variants.includes(b.variant) ? b.variant : g.variants[0]!;
   const maxPlayers = Number(b.maxPlayers);
   if (!Number.isInteger(maxPlayers) || maxPlayers < g.minPlayers || maxPlayers > g.maxPlayers) return 'invalid player count';
+  if (g.playerCounts && !g.playerCounts.includes(maxPlayers)) return 'invalid player count';
   const turnSeconds = b.turnSeconds === 15 || b.turnSeconds === 60 ? b.turnSeconds : 30;
   return { game: b.game, variant, maxPlayers, turnSeconds, rules: g.sanitizeRules(variant, b.rules ?? {}) };
 }

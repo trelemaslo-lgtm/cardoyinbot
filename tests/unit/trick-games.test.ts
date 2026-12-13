@@ -106,6 +106,51 @@ describe('Козёл', () => {
     }
     expect(wins / 400).toBeGreaterThan(0.55);
   });
+
+  it('penalty for the losing side: 30+ → 2, 1–29 → 4, 0 → 6', () => {
+    expect(kozel.penaltyFor(59)).toBe(2);
+    expect(kozel.penaltyFor(30)).toBe(2);
+    expect(kozel.penaltyFor(29)).toBe(4);
+    expect(kozel.penaltyFor(1)).toBe(4);
+    expect(kozel.penaltyFor(0)).toBe(6);
+  });
+
+  const playGame = (s: kozel.KozelState, rng: () => number) => {
+    let steps = 0;
+    while (s.phase === 'playing') {
+      const actor = s.plays.length ? s.turn : (kozel.outOfTurnClaimant(s) ?? s.leader);
+      s = kozel.applyAction(s, kozel.chooseBotAction(s, actor, 'normal', rng)!);
+      expect(++steps).toBeLessThan(300);
+    }
+    return s;
+  };
+
+  for (const players of [2, 4]) {
+    it(`${players} players: a match runs game after game until one side reaches −12`, () => {
+      for (let m = 0; m < 60; m++) {
+        let s = kozel.newGame({ seed: 1000 + m, players });
+        expect(s.hands).toHaveLength(players);
+        expect(s.stock).toHaveLength(36 - 4 * players);
+        const rng = createRng(m);
+        let games = 0;
+        for (;;) {
+          const before = s.penalties.slice();
+          s = playGame(s, rng);
+          games++;
+          expect(s.points[0] + s.points[1]).toBe(120);
+          const r = s.result!;
+          if (r.winner === null) expect(r.penalty).toEqual([0, 0]);
+          else expect(r.penalty[1 - r.winner]).toBe(kozel.penaltyFor(r.points[1 - r.winner]));
+          expect(s.penalties).toEqual([before[0]! + r.penalty[0], before[1]! + r.penalty[1]]);
+          if (s.matchLoser !== null) break;
+          s = kozel.applyAction(s, { type: 'nextGame', player: 0 });
+          expect(games).toBeLessThan(40);
+        }
+        expect(s.penalties[s.matchLoser]).toBeGreaterThanOrEqual(12);
+        expect(() => kozel.applyAction(s, { type: 'nextGame', player: 0 })).toThrow();
+      }
+    });
+  }
 });
 
 describe('108', () => {

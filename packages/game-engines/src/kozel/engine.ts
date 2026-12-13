@@ -1,5 +1,5 @@
 /**
- * Козёл (CARD ARENA rules) — 4 players in two teams (seats 0+2 vs 1+3), 36 cards.
+ * Козёл (CARD ARENA rules) — 4 players in two teams (seats 0+2 vs 1+3) or 2 players one against one, 36 cards.
  *
  *  1. Points: A 11, 10 10, K 4, Q 3, J 2, 9–6 0 (120 in the deck). A team needs 61+ to win the game.
  *     Order inside a suit: A > 10 > K > Q > J > 9 > 8 > 7 > 6.
@@ -16,6 +16,9 @@
  *  6. A player holding four cards of one suit may lead all of them out of turn at the start of a round.
  *     If several players can, the one whose turn comes first has priority.
  *  7. Teammates' points are added together. Whoever took the last round leads the next game.
+ *  8. Penalties: after each game the losing side gets penalty points by its own total — 30 or more: 2,
+ *     1–29: 4, nothing at all: 6 (shown as −2 / −4 / −6). A 60:60 draw gives no penalty. Penalties add up
+ *     over the match; the side that first reaches 12 loses the match.
  */
 import { createRng, deck36, sameCard, shuffle, type Card, type Suit } from '../cards';
 
@@ -28,6 +31,14 @@ const ORDER: Record<number, number> = { 6: 0, 7: 1, 8: 2, 9: 3, 11: 4, 12: 5, 13
 export const order = (c: Card) => ORDER[c.rank]!;
 
 export const HAND = 4;
+export const PENALTY_LIMIT = 12;
+
+/** Penalty for the losing side by the points it collected in the game. */
+export function penaltyFor(loserPoints: number): number {
+  if (loserPoints <= 0) return 6;
+  if (loserPoints < 30) return 4;
+  return 2;
+}
 
 export interface KozelPlay {
   seat: number;
@@ -40,10 +51,14 @@ export interface KozelGameResult {
   rounds: [number, number];
   winner: Team | null;
   lastTaker: number;
+  /** Penalty given to each side for this game. */
+  penalty: [number, number];
 }
 
 export interface KozelState {
   seed: number;
+  /** 2 (one against one) or 4 (two teams). Teams are seat % 2 in both cases. */
+  players: number;
   gameNo: number;
   hands: Card[][];
   /** Index 0 is drawn first. The second-to-last card is the face-up trump, the last one is the hidden trump. */
@@ -63,6 +78,10 @@ export interface KozelState {
   result: KozelGameResult | null;
   /** Games won by each team in this session, plus draws. */
   series: { wins: [number, number]; draws: number };
+  /** Accumulated penalty points of each side (shown with a minus). */
+  penalties: [number, number];
+  /** Set when a side reached PENALTY_LIMIT: that side lost the match, no further games. */
+  matchLoser: Team | null;
 }
 
 export type KozelAction =
@@ -112,8 +131,8 @@ export function openTrump(s: Pick<KozelState, 'stock'>): Card | null {
 }
 
 /** Seats that answer in the current round, in order. */
-export function responders(s: Pick<KozelState, 'leader'>): number[] {
-  return [1, 2, 3].map((i) => (s.leader + i) % 4);
+export function responders(s: Pick<KozelState, 'leader' | 'players'>): number[] {
+  return Array.from({ length: s.players - 1 }, (_, i) => (s.leader + i + 1) % s.players);
 }
 
 /**
@@ -126,13 +145,16 @@ export function outOfTurnClaimant(s: KozelState): number | null {
   return null;
 }
 
-function startGame(seed: number, gameNo: number, leader: number, series: KozelState['series']): KozelState {
+type Carry = Pick<KozelState, 'series' | 'penalties'>;
+
+function startGame(seed: number, players: number, gameNo: number, leader: number, carry: Carry): KozelState {
   const deck = shuffle(deck36(), createRng((seed ^ Math.imul(gameNo + 1, 0x9e3779b1)) >>> 0));
-  const hands: Card[][] = [[], [], [], []];
-  for (let r = 0; r < HAND; r++) for (let i = 0; i < 4; i++) hands[(leader + i) % 4]!.push(deck.pop()!);
-  const stock = deck; // 20 cards
+  const hands: Card[][] = Array.from({ length: players }, () => []);
+  for (let r = 0; r < HAND; r++) for (let i = 0; i < players; i++) hands[(leader + i) % players]!.push(deck.pop()!);
+  const stock = deck; // 20 cards with 4 players, 28 with 2
   return {
     seed,
+    players,
     gameNo,
     hands,
     stock,
@@ -147,13 +169,16 @@ function startGame(seed: number, gameNo: number, leader: number, series: KozelSt
     rounds: [0, 0],
     phase: 'playing',
     result: null,
-    series,
+    series: carry.series,
+    penalties: carry.penalties,
+    matchLoser: null,
   };
 }
 
-export function newGame(opts: { seed: number }): KozelState {
-  const leader = Math.floor(createRng(opts.seed)() * 4);
-  return startGame(opts.seed, 0, leader, { wins: [0, 0], draws: 0 });
+export function newGame(opts: { seed: number; players?: number }): KozelState {
+  const players = opts.players === 2 ? 2 : 4;
+  const leader = Math.floor(createRng(opts.seed)() * players);
+  return startGame(opts.seed, players, 0, leader, { series: { wins: [0, 0], draws: 0 }, penalties: [0, 0] });
 }
 
 function takeFromHand(hand: Card[], cards: Card[]): Card[] | null {
@@ -169,8 +194,8 @@ function takeFromHand(hand: Card[], cards: Card[]): Card[] | null {
 
 export function applyAction(s: KozelState, a: KozelAction): KozelState {
   if (a.type === 'nextGame') {
-    if (s.phase !== 'over') throw new KozelError('bad_phase');
-    return startGame(s.seed, s.gameNo + 1, s.result!.lastTaker, s.series);
+    if (s.phase !== 'over' || s.matchLoser !== null) throw new KozelError('bad_phase');
+    return startGame(s.seed, s.players, s.gameNo + 1, s.result!.lastTaker, s);
   }
   if (s.phase !== 'playing') throw new KozelError('bad_phase');
   const rest = takeFromHand(s.hands[a.player]!, a.cards);
@@ -187,7 +212,7 @@ export function applyAction(s: KozelState, a: KozelAction): KozelState {
     }
     if (!a.cards.every((c) => c.suit === a.cards[0]!.suit)) throw new KozelError('mixed_suits');
     const hands = s.hands.map((h, i) => (i === a.player ? rest : h));
-    return { ...s, hands, leader, plays: [{ seat: a.player, cards: a.cards, kind: 'lead' }], winning: 0, turn: (leader + 1) % 4 };
+    return { ...s, hands, leader, plays: [{ seat: a.player, cards: a.cards, kind: 'lead' }], winning: 0, turn: (leader + 1) % s.players };
   }
 
   // beat / discard
@@ -201,7 +226,7 @@ export function applyAction(s: KozelState, a: KozelAction): KozelState {
   }
   const hands = s.hands.map((h, i) => (i === a.player ? rest : h));
   const plays = [...s.plays, { seat: a.player, cards: a.cards, kind: a.type }];
-  if (plays.length < 4) return { ...s, hands, plays, winning, turn: (a.player + 1) % 4 };
+  if (plays.length < s.players) return { ...s, hands, plays, winning, turn: (a.player + 1) % s.players };
   return finishRound({ ...s, hands, plays, winning });
 }
 
@@ -230,7 +255,7 @@ function finishRound(s: KozelState): KozelState {
         hiddenTrumpSuit = c.suit;
       }
     }
-    seat = (seat + 1) % 4;
+    seat = (seat + 1) % s.players;
   }
 
   const next: KozelState = {
@@ -254,7 +279,14 @@ function finishRound(s: KozelState): KozelState {
     wins: [s.series.wins[0] + (winTeam === 0 ? 1 : 0), s.series.wins[1] + (winTeam === 1 ? 1 : 0)] as [number, number],
     draws: s.series.draws + (winTeam === null ? 1 : 0),
   };
-  return { ...next, phase: 'over', series, result: { points: pts, rounds, winner: winTeam, lastTaker: winner } };
+  const penalty: [number, number] = [0, 0];
+  if (winTeam !== null) {
+    const loser = (1 - winTeam) as Team;
+    penalty[loser] = penaltyFor(pts[loser]);
+  }
+  const penalties: [number, number] = [s.penalties[0] + penalty[0], s.penalties[1] + penalty[1]];
+  const matchLoser: Team | null = penalties[0] >= PENALTY_LIMIT ? 0 : penalties[1] >= PENALTY_LIMIT ? 1 : null;
+  return { ...next, phase: 'over', series, penalties, matchLoser, result: { points: pts, rounds, winner: winTeam, lastTaker: winner, penalty } };
 }
 
 export interface KozelView extends Omit<KozelState, 'hands' | 'seed' | 'stock' | 'plays' | 'lastRound'> {

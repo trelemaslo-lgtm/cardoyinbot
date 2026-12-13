@@ -6,12 +6,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Button, cx } from '../components/ui';
 import { key, same, SUIT_NAME, SUIT_SYMBOL, uiRank } from '../game/cards';
-import { Hand, ResultModal, SeatBadge, seatPositions, StatusLine, TableHeader, type SeatPos } from '../game/parts';
+import { Hand, NextHint, ResultModal, SeatBadge, seatPositions, StatusLine, TableHeader, type SeatPos } from '../game/parts';
 import { BOT_NAMES, ME, useLocalGame, type LocalGameSpec, type TableProps } from '../game/useLocalGame';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
 import { useMe } from '../state/session';
 
+const pen = (n: number) => (n ? `−${n}` : '0');
 const NAMES = ['Вы', BOT_NAMES[0]!, BOT_NAMES[1]!, BOT_NAMES[2]!];
 const SUIT_ORDER = ['spades', 'hearts', 'clubs', 'diamonds'] as const;
 
@@ -75,10 +76,11 @@ function PlaySet({ play, win, fourColor }: { play: kozel.KozelView['plays'][numb
 export function KozelGamePage() {
   const [params] = useSearchParams();
   const level: kozel.KozelBotLevel = params.get('level') === 'easy' ? 'easy' : 'normal';
+  const players = params.get('players') === '2' ? 2 : 4;
 
   const spec = useMemo<LocalGameSpec<kozel.KozelState, kozel.KozelAction, kozel.KozelView>>(
     () => ({
-      create: (seed) => kozel.newGame({ seed }),
+      create: (seed) => kozel.newGame({ seed, players }),
       apply: kozel.applyAction,
       actor,
       bot: (s, seat, rng) => kozel.chooseBotAction(s, seat, level, rng),
@@ -89,17 +91,17 @@ export function KozelGamePage() {
           if (claimant === ME) return 2600; // give the human time to claim four of a suit
           if (s.leader === ME) return 1500;
         }
-        return s.plays.length === 3 ? 700 : 900;
+        return s.plays.length === s.players - 1 ? 700 : 900;
       },
       pauseAfter: (prev, next) => (next.lastRound !== prev.lastRound ? 1500 : 0),
-      next: (s) => (s.phase === 'over' ? { type: 'nextGame', player: ME } : null),
+      next: (s) => (s.phase === 'over' && s.matchLoser === null ? { type: 'nextGame', player: ME } : null),
       errorText,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
   const game = useLocalGame(spec);
-  return <KozelTable game={game} me={ME} names={NAMES} exitTo="/bot/kozel" />;
+  return <KozelTable game={game} me={ME} names={NAMES.slice(0, players)} exitTo="/bot/kozel" />;
 }
 
 
@@ -108,9 +110,12 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
   const navigate = useNavigate();
   const fourColor = me.settings.fourColorSuits;
   const { view, hold, thinking } = game;
-  const pos = seatPositions([0, 1, 2, 3], ME);
+  const n = view.players;
+  const duel = n === 2;
+  const pos = seatPositions(Array.from({ length: n }, (_, i) => i), ME);
   const myTeam = ME % 2;
-  const [LEFT, TOP, RIGHT] = [(ME + 1) % 4, (ME + 2) % 4, (ME + 3) % 4];
+  const [LEFT, TOP, RIGHT] = duel ? [-1, (ME + 1) % 2, -1] : [(ME + 1) % 4, (ME + 2) % 4, (ME + 3) % 4];
+  const us = duel ? 'вы' : 'мы';
   const hand = sortHand(view.hand, view.trump);
   const [sel, setSel] = useState<Card[]>([]);
   useEffect(() => setSel([]), [view.plays.length, view.gameNo, view.leader]);
@@ -118,8 +123,10 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
   const leading = view.phase === 'playing' && !view.plays.length && view.leader === ME && !hold;
   const answering = view.phase === 'playing' && view.plays.length > 0 && view.turn === ME && !hold;
   const myTurn = leading || answering;
-  const over = view.phase === 'over' && !hold && !online;
-  const won = view.result?.winner === myTeam;
+  const matchOver = view.matchLoser !== null;
+  // Online, the room shows the final result of the match; between games the table shows the game result.
+  const over = view.phase === 'over' && !hold && !(online && matchOver);
+  const won = matchOver ? view.matchLoser !== myTeam : view.result?.winner === myTeam;
 
   useEffect(() => {
     if (!over) return;
@@ -159,9 +166,9 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
       name={NAMES[s]!}
       cards={view.counts[s]}
       active={(view.plays.length ? view.turn : view.leader) === s && view.phase === 'playing' && !hold}
-      highlight={s === TOP ? 'partner' : null}
-      tag={s === TOP ? 'партнёр' : 'соперник'}
-      tagTone={s === TOP ? 'accent' : 'muted'}
+      highlight={s === TOP && !duel ? 'partner' : null}
+      tag={s === TOP && !duel ? 'партнёр' : 'соперник'}
+      tagTone={s === TOP && !duel ? 'accent' : 'muted'}
     />
   );
 
@@ -171,14 +178,14 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
         title={`Козёл · козырь ${SUIT_SYMBOL[view.trump]} ${SUIT_NAME[view.trump]}`}
         exitTo={exitTo}
         right={
-          <span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums" title="Выигранные игры">
-            Мы {view.series.wins[myTeam]} : {view.series.wins[1 - myTeam]} Они
+          <span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums" title="Штрафы: наши и соперников">
+            {pen(view.penalties[myTeam])} : {pen(view.penalties[1 - myTeam])}
           </span>
         }
       />
       <div className="mt-1 flex justify-center">{seat(TOP)}</div>
       <div className="flex min-h-0 flex-1 items-center justify-between gap-1">
-        {seat(LEFT)}
+        {LEFT >= 0 ? seat(LEFT) : <div className="w-[76px]" />}
         <div className="relative grid flex-1 grid-cols-3 grid-rows-3 place-items-center gap-1">
           <AnimatePresence>
             {showPlays.map((p, i) => (
@@ -208,11 +215,11 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
             </span>
           </div>
         </div>
-        {seat(RIGHT)}
+        {RIGHT >= 0 ? seat(RIGHT) : <div className="w-[76px]" />}
       </div>
 
       <p className="text-center text-[11px] font-bold text-muted tabular-nums">
-        Очки: мы {view.points[myTeam]} · они {view.points[1 - myTeam]}
+        Очки: {us} {view.points[myTeam]} · {duel ? 'соперник' : 'они'} {view.points[1 - myTeam]}
         {view.hiddenTrumpSuit && <span className="text-accent"> · новый козырь {SUIT_SYMBOL[view.hiddenTrumpSuit]}</span>}
       </p>
       <div className="mt-1 flex flex-col items-center gap-2">
@@ -252,19 +259,40 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
       <ResultModal
         open={over}
         icon={won ? <Trophy className="size-7" /> : <ArrowRight className="size-7" />}
-        title={view.result?.winner === null ? 'Ничья — 60 : 60' : won ? 'Победа вашей команды!' : 'Победа соперников'}
-        subtitle={`Очки: мы ${view.result?.points[myTeam]} · они ${view.result?.points[1 - myTeam]}`}
-        primary={{ label: 'Следующая игра', onClick: game.nextDeal, icon: <ArrowRight className="size-4" /> }}
-        secondary={{ label: 'Меню', onClick: () => navigate(exitTo) }}
+        title={
+          matchOver
+            ? won ? 'Партия выиграна!' : 'Партия проиграна'
+            : view.result?.winner === null ? 'Ничья — 60 : 60' : won ? (duel ? 'Вы выиграли игру!' : 'Победа вашей команды!') : duel ? 'Игру выиграл соперник' : 'Победа соперников'
+        }
+        subtitle={`Очки: ${us} ${view.result?.points[myTeam]} · ${duel ? 'соперник' : 'они'} ${view.result?.points[1 - myTeam]}`}
+        primary={
+          matchOver
+            ? { label: 'Новая партия', onClick: game.restart, icon: <ArrowRight className="size-4" /> }
+            : { label: online ? `Готов${online.nextVotes.includes(ME) ? ' ✓' : ''}` : 'Следующая игра', onClick: game.nextDeal, icon: <ArrowRight className="size-4" /> }
+        }
+        secondary={online ? undefined : { label: 'Меню', onClick: () => navigate(exitTo) }}
       >
         <div className="mt-4 space-y-1 text-sm">
+          {view.result && (view.result.penalty[0] > 0 || view.result.penalty[1] > 0) && (
+            <div className="flex justify-between rounded-xl bg-danger/10 px-3 py-1.5 tabular-nums">
+              <span className="text-muted">Штраф за игру</span>
+              <span className="font-bold text-danger">
+                {view.result.penalty[myTeam] ? `${duel ? 'вам' : 'нам'} −${view.result.penalty[myTeam]}` : `${duel ? 'сопернику' : 'им'} −${view.result.penalty[1 - myTeam]}`}
+              </span>
+            </div>
+          )}
           <div className="flex justify-between rounded-xl bg-surface px-3 py-1.5 tabular-nums">
-            <span className="text-muted">Счёт игр</span>
-            <span className="font-bold">Мы {view.series.wins[myTeam]} : {view.series.wins[1 - myTeam]} Они{view.series.draws ? ` · ничьих ${view.series.draws}` : ''}</span>
+            <span className="text-muted">Штрафы (до −12)</span>
+            <span className="font-bold">{duel ? 'Вы' : 'Мы'} {pen(view.penalties[myTeam])} : {pen(view.penalties[1 - myTeam])} {duel ? 'Соперник' : 'Они'}</span>
           </div>
-          {view.result && (
+          <div className="flex justify-between rounded-xl bg-surface px-3 py-1.5 tabular-nums">
+            <span className="text-muted">Выиграно игр</span>
+            <span className="font-bold">{view.series.wins[myTeam]} : {view.series.wins[1 - myTeam]}{view.series.draws ? ` · ничьих ${view.series.draws}` : ''}</span>
+          </div>
+          {view.result && !matchOver && (
             <p className="text-xs text-muted">Следующую игру начинает {view.result.lastTaker === ME ? 'вы' : NAMES[view.result.lastTaker]} — забравший последние карты.</p>
           )}
+          {online && !matchOver && <NextHint online={online} />}
         </div>
       </ResultModal>
     </div>

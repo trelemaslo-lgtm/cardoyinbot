@@ -1,6 +1,6 @@
 import type { ClientMsg, LastAct, PlayerResult, RoomInfo, ServerMsg } from '@card-arena/shared-types';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiRequestError } from '../lib/api';
+import { api, ApiRequestError, errorText } from '../lib/api';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
 
@@ -32,6 +32,9 @@ export function useOnlineRoom(code: string) {
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [conn, setConn] = useState<Connection>('connecting');
+  /** Why the last connection attempt failed (shown while we keep retrying). */
+  const [problem, setProblem] = useState<string | null>(null);
+  const retryNowRef = useRef<() => void>(() => undefined);
   const [emotes, setEmotes] = useState<Record<number, { e: string; id: number }>>({});
   const wsRef = useRef<WebSocket | null>(null);
   const alive = useRef(true);
@@ -56,13 +59,17 @@ export function useOnlineRoom(code: string) {
           setConn('closed');
           return;
         }
+        setProblem(errorText(e, 'Не удалось войти в комнату'));
         return schedule();
       }
       if (!alive.current) return;
       const ws = new WebSocket(`${join.wsUrl}?ticket=${encodeURIComponent(join.ticket)}`);
       wsRef.current = ws;
+      let opened = false;
       ws.onopen = () => {
+        opened = true;
         retry = 0;
+        setProblem(null);
         setConn('open');
         ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ t: 'ping' })), 25_000);
       };
@@ -114,6 +121,7 @@ export function useOnlineRoom(code: string) {
         if (wsRef.current === ws) wsRef.current = null;
         if (ev.code === 1000 && ev.reason === 'left') alive.current = false;
         if (!alive.current) return setConn('closed');
+        if (!opened) setProblem(`Игровой сервер не отвечает (код ${ev.code})`);
         schedule();
       };
     };
@@ -125,6 +133,11 @@ export function useOnlineRoom(code: string) {
       timer = setTimeout(connect, Math.min(10_000, 500 * 2 ** Math.min(retry, 5)));
     };
 
+    retryNowRef.current = () => {
+      if (timer) clearTimeout(timer);
+      retry = 0;
+      connect();
+    };
     connect();
     return () => {
       alive.current = false;
@@ -156,7 +169,7 @@ export function useOnlineRoom(code: string) {
     return true;
   }, []);
 
-  return { room, you, frame, results, error, clearError: () => setError(null), fatal, conn, emotes, send };
+  return { room, you, frame, results, error, clearError: () => setError(null), fatal, conn, problem, retryNow: () => retryNowRef.current(), emotes, send };
 }
 
 export type OnlineRoom = ReturnType<typeof useOnlineRoom>;

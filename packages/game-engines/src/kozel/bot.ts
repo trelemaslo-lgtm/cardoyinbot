@@ -51,10 +51,10 @@ export function chooseBotAction(s: KozelState, seat: number, level: KozelBotLeve
     return beating.length && rng() < 0.5 ? beat(beating[Math.floor(rng() * beating.length)]!) : discard(options[Math.floor(rng() * options.length)]!);
   }
 
-  const last = s.plays.length === 3;
+  const last = s.plays.length === s.players - 1;
   const tablePts = s.plays.reduce((n, p) => n + sum(p.cards, points), 0);
   const partnerWinning = teamOf(winnerSeat) === teamOf(seat);
-  const opponentsAfter = [1, 2, 3].map((i) => (s.leader + i) % 4).filter((p, i) => i >= s.plays.length - 1 + 1 && teamOf(p) !== teamOf(seat) && p !== seat);
+  const opponentsAfter = Array.from({ length: s.players - 1 }, (_, i) => (s.leader + i + 1) % s.players).filter((p, i) => i >= s.plays.length - 1 + 1 && teamOf(p) !== teamOf(seat) && p !== seat);
 
   if (partnerWinning) {
     // Feed points to a partner whose set nobody after us can beat (or when we are last).

@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Gamepad2, House, Swords, Trophy, User } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
@@ -62,17 +62,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       <main className="mx-auto w-full max-w-lg flex-1 px-5 pt-2 pb-32">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={location.pathname}
-            initial={{ opacity: 0, y: 14, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          >
-            {children}
-          </motion.div>
-        </AnimatePresence>
+        {/* CSS-only enter animation: nothing to wait for, so a page can never get stuck invisible. */}
+        <div key={location.pathname} className="ca-page-in">
+          {children}
+        </div>
       </main>
 
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40" aria-label="Основная навигация">

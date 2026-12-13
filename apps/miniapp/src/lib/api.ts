@@ -61,3 +61,15 @@ export const api = {
   progress: () => request<ProgressResponse>('/v1/me/progress'),
   claimMission: (id: string) => request<ProgressResponse>(`/v1/me/missions/${encodeURIComponent(id)}/claim`, { method: 'POST', body: '{}' }),
 };
+
+/** A message for people, in place of the API's technical error text. */
+export function errorText(e: unknown, fallback = 'Что-то пошло не так'): string {
+  if (!(e instanceof ApiRequestError)) return fallback;
+  if (e.code === 'network') return 'Нет соединения с сервером';
+  if (/migration missing/.test(e.message)) return 'Сервер не обновлён: в Supabase нужно выполнить 0004_online.sql';
+  if (/game server not configured/.test(e.message)) return 'Игровой сервер не настроен: выполните wrangler deploy';
+  if (e.status === 401) return 'Сессия истекла — перезапустите приложение';
+  if (e.status === 429) return 'Слишком много запросов, подождите немного';
+  if (e.status >= 500) return `Ошибка сервера (${e.status}): ${e.message}`;
+  return e.message || fallback;
+}

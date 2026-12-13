@@ -67,6 +67,15 @@ function Room({ code }: { code: string }) {
       <Centered>
         <Loader2 className="size-8 animate-spin text-accent" />
         <p className="mt-3 text-sm text-muted">Подключаемся к комнате {code}…</p>
+        {r.problem && (
+          <>
+            <p className="mt-3 max-w-xs text-sm font-bold text-danger">{r.problem}</p>
+            <div className="mt-4 flex gap-2">
+              <Button variant="secondary" onClick={r.retryNow}>Повторить</Button>
+              <Button variant="ghost" onClick={() => navigate('/play')}>Назад</Button>
+            </div>
+          </>
+        )}
       </Centered>
     );
   }

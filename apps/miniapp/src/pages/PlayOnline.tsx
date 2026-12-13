@@ -4,7 +4,7 @@ import { GAMES, type GameType, type RoomInfo } from '@card-arena/shared-types';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Button, Glass, PageHeader, SectionTitle } from '../components/ui';
-import { api, ApiRequestError } from '../lib/api';
+import { api, ApiRequestError, errorText } from '../lib/api';
 import { haptic, shareInvite } from '../lib/telegram';
 import { LAST_ROOM_KEY } from './Room';
 import { useMe } from '../state/session';
@@ -19,7 +19,7 @@ export function PlayOnlinePage() {
   const invitedCode = /^[A-Z0-9]{6}$/.test(params.get('code') ?? '') ? params.get('code')! : null;
   const [code, setCode] = useState(invitedCode ?? '');
   const selected = GAMES.find((g) => g.id === game)!;
-  const counts = Array.from({ length: selected.maxPlayers - selected.minPlayers + 1 }, (_, i) => selected.minPlayers + i);
+  const counts = selected.playerCounts;
   const [players, setPlayers] = useState(2);
   const n = counts.includes(players) ? players : counts[0]!;
   const [busy, setBusy] = useState<'match' | 'join' | null>(null);
@@ -46,7 +46,7 @@ export function PlayOnlinePage() {
       const { code: c } = await api.quickMatch({ game, variant: selected.variants[0]!.id, maxPlayers: n, turnSeconds: 30 });
       navigate(`/room/${c}`);
     } catch (e) {
-      setErr(e instanceof ApiRequestError ? e.message : 'Не получилось начать поиск');
+      setErr(errorText(e, 'Не получилось начать поиск'));
       setBusy(null);
     }
   };
@@ -64,7 +64,7 @@ export function PlayOnlinePage() {
       }
       navigate(`/room/${code}`);
     } catch (e) {
-      setErr(e instanceof ApiRequestError && e.status === 404 ? 'Комната не найдена' : 'Нет соединения с сервером');
+      setErr(e instanceof ApiRequestError && e.status === 404 ? 'Комната не найдена' : errorText(e));
       setBusy(null);
     }
   };

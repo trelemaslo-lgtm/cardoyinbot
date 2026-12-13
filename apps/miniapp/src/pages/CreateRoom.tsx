@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Button, Glass, PageHeader, SectionTitle, Segmented, Toggle } from '../components/ui';
 import { cx } from '../components/ui';
-import { api, ApiRequestError } from '../lib/api';
+import { api, errorText } from '../lib/api';
 import { haptic } from '../lib/telegram';
 
 const TIMERS = ['15', '30', '60'] as const;
@@ -14,7 +14,7 @@ export function CreateRoomPage() {
   const [game, setGame] = useState<GameType>(GAMES.find((g) => g.id === params.get('game'))?.id ?? 'durak');
   const info = GAMES.find((g) => g.id === game)!;
   const [variant, setVariant] = useState(info.variants[0]!.id);
-  const [players, setPlayers] = useState(info.minPlayers === info.maxPlayers ? info.minPlayers : Math.min(4, info.maxPlayers));
+  const [players, setPlayers] = useState(info.playerCounts.includes(4) ? 4 : info.playerCounts[info.playerCounts.length - 1]!);
   const [timer, setTimer] = useState<(typeof TIMERS)[number]>('30');
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -42,22 +42,20 @@ export function CreateRoomPage() {
       const { code } = await api.createRoom({ game, variant, maxPlayers: players, turnSeconds: Number(timer) as 15 | 30 | 60, rules: rules() });
       navigate(`/room/${code}`, { replace: true });
     } catch (e) {
-      setErr(e instanceof ApiRequestError ? e.message : 'Не получилось создать комнату');
+      setErr(errorText(e, 'Не получилось создать комнату'));
       setBusy(false);
     }
   };
 
   const playerOptions = useMemo(() => {
-    const out: number[] = [];
-    for (let n = info.minPlayers; n <= info.maxPlayers; n++) out.push(n);
-    return out;
+    return info.playerCounts;
   }, [info]);
 
   const pickGame = (id: GameType) => {
     const g = GAMES.find((x) => x.id === id)!;
     setGame(id);
     setVariant(g.variants[0]!.id);
-    setPlayers(g.minPlayers === g.maxPlayers ? g.minPlayers : Math.min(Math.max(players, g.minPlayers), g.maxPlayers));
+    setPlayers(g.playerCounts.includes(players) ? players : g.playerCounts.includes(4) ? 4 : g.playerCounts[g.playerCounts.length - 1]!);
   };
 
   return (

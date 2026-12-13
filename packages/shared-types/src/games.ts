@@ -11,6 +11,8 @@ export interface GameInfo {
   subtitle: string;
   minPlayers: number;
   maxPlayers: number;
+  /** Allowed table sizes. */
+  playerCounts: number[];
   /** Deck used by the standard ruleset. */
   deck: '36' | '24';
   teams: boolean;
@@ -31,6 +33,7 @@ export const GAMES: readonly GameInfo[] = [
     subtitle: 'Подкидной · Переводной',
     minPlayers: 2,
     maxPlayers: 6,
+    playerCounts: [2, 3, 4, 5, 6],
     deck: '36',
     teams: false,
     variants: [
@@ -44,15 +47,16 @@ export const GAMES: readonly GameInfo[] = [
   {
     id: 'kozel',
     title: 'Козёл',
-    subtitle: '4 игрока · 2 на 2',
-    minPlayers: 4,
+    subtitle: '1 на 1 · 2 на 2',
+    minPlayers: 2,
     maxPlayers: 4,
+    playerCounts: [2, 4],
     deck: '36',
     teams: true,
     variants: [{ id: 'classic', title: 'Классический' }],
     phase: 3,
     summary:
-      'Командная взяточная игра 2 на 2. Дамы и валеты — постоянные старшие козыри. Взятки приносят очки по достоинству карт; первая команда, набравшая 12 очков партии, побеждает.',
+      'Один на один или 2 на 2. По 4 карты, остальные — в колоде с открытым и скрытым козырем. Ходят одной или несколькими картами одной масти, отвечают — бьют или сбрасывают столько же. Для победы в игре нужно 61 очко; проигравшие получают штраф −2, −4 или −6. Кто первым набрал −12, проиграл партию.',
   },
   {
     id: 'game108',
@@ -60,6 +64,7 @@ export const GAMES: readonly GameInfo[] = [
     subtitle: '2–6 игроков · штрафные очки',
     minPlayers: 2,
     maxPlayers: 6,
+    playerCounts: [2, 3, 4, 5, 6],
     deck: '36',
     teams: false,
     variants: [{ id: 'classic', title: 'Классический' }],
@@ -73,6 +78,7 @@ export const GAMES: readonly GameInfo[] = [
     subtitle: '2–4 игрока · торговля',
     minPlayers: 2,
     maxPlayers: 4,
+    playerCounts: [2, 3, 4],
     deck: '24',
     teams: false,
     variants: [{ id: 'classic', title: 'Классическая' }],

@@ -16,6 +16,8 @@ export interface OnlineGame<S = unknown, A = unknown, V = unknown> {
   id: OnlineGameId;
   minPlayers: number;
   maxPlayers: number;
+  /** Allowed table sizes when not every count in min..max is valid (Козёл: 2 or 4). */
+  playerCounts?: number[];
   variants: string[];
   /** Keeps only known rule keys with allowed values. */
   sanitizeRules(variant: string, raw: unknown): Record<string, unknown>;
@@ -122,14 +124,15 @@ const durakGame: OnlineGame<durak.DurakState, durak.DurakAction, durak.DurakView
   },
 };
 
-// ----------------------------------------------------------------- Козёл (one game = one match)
+// ----------------------------------------------------------------- Козёл (a match = games until one side has −12)
 const kozelGame: OnlineGame<kozel.KozelState, kozel.KozelAction, kozel.KozelView> = {
   id: 'kozel',
-  minPlayers: 4,
+  minPlayers: 2,
   maxPlayers: 4,
+  playerCounts: [2, 4],
   variants: ['classic'],
   sanitizeRules: () => ({}),
-  create: (_players, seed) => kozel.newGame({ seed }),
+  create: (players, seed) => kozel.newGame({ seed, players }),
   apply: kozel.applyAction,
   view: kozel.viewFor,
   awaiting(s) {
@@ -141,15 +144,15 @@ const kozelGame: OnlineGame<kozel.KozelState, kozel.KozelAction, kozel.KozelView
     if (!s.plays.length && seat !== s.leader) return null;
     return kozel.chooseBotAction(s, seat, 'normal', rng);
   },
-  paused: () => false,
-  next: (s) => s,
-  finished: (s) => s.phase === 'over',
+  paused: (s) => s.phase === 'over' && s.matchLoser === null,
+  next: (s) => kozel.applyAction(s, { type: 'nextGame', player: 0 }),
+  finished: (s) => s.phase === 'over' && s.matchLoser !== null,
   outcome(s) {
-    const w = s.result?.winner ?? null;
-    return [0, 1, 2, 3].map((seat) => {
+    const loser = s.matchLoser;
+    return Array.from({ length: s.players }, (_, seat) => {
       const team = kozel.teamOf(seat);
-      const result = w === null ? 'draw' : w === team ? 'win' : 'loss';
-      return { seat, result, place: result === 'win' ? 1 : result === 'draw' ? 1 : 2, score: s.points[team], team };
+      const result = loser === null ? 'draw' : loser === team ? 'loss' : 'win';
+      return { seat, result, place: result === 'loss' ? 2 : 1, score: -s.penalties[team], team: s.players === 4 ? team : null };
     });
   },
   parseAction(raw, seat) {
