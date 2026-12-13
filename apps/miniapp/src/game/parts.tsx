@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useNavigate } from 'react-router';
 import { Button, cx, Glass } from '../components/ui';
 import { key, SUIT_NAME, uiRank } from './cards';
+import { tr } from '../i18n';
 
 export function TableHeader({ title, exitTo, right }: { title: string; exitTo: string; right?: ReactNode }) {
   const navigate = useNavigate();
@@ -15,7 +16,7 @@ export function TableHeader({ title, exitTo, right }: { title: string; exitTo: s
       <div className="flex items-center gap-2">
         {right}
         <button type="button" onClick={() => navigate(exitTo)} className="rounded-full px-3 py-1 text-accent">
-          Выйти
+          {tr('Выйти')}
         </button>
       </div>
     </div>
@@ -105,7 +106,7 @@ export function Hand({
   const step = cards.length > 1 ? Math.min(HAND_W + 4, (maxWidth - HAND_W) / (cards.length - 1)) : 0;
   const mid = (cards.length - 1) / 2;
   return (
-    <div className="safe-bottom relative mt-1 flex h-[132px] shrink-0 justify-center pb-2" aria-label="Ваши карты">
+    <div className="safe-bottom relative mt-1 flex h-[132px] shrink-0 justify-center pb-2" aria-label={tr('Ваши карты')}>
       <div className="relative h-full" style={{ width: cards.length ? HAND_W + step * (cards.length - 1) : 0 }}>
         <AnimatePresence>
           {cards.map((c, i) => {
@@ -124,7 +125,7 @@ export function Hand({
                 transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                 className={cx('absolute top-4 rounded-[7px]', dim && !ok && 'brightness-75')}
                 style={{ left: i * step, zIndex: i, transformOrigin: '50% 120%' }}
-                aria-label={`${uiRank(c)} ${SUIT_NAME[c.suit]}${ok ? ', можно сыграть' : ''}`}
+                aria-label={`${uiRank(c)} ${SUIT_NAME[c.suit]}${ok ? tr(', можно сыграть') : ''}`}
               >
                 <PlayingCard suit={c.suit} rank={uiRank(c)} width={HAND_W} fourColor={fourColor} className={cx(sel && 'outline-3 outline-solid outline-accent')} />
               </motion.button>
@@ -251,8 +252,8 @@ export function NextHint({ online }: { online: { nextVotes: number[]; nextAt: nu
   const left = online.nextAt ? Math.max(0, Math.ceil((online.nextAt - now) / 1000)) : null;
   return (
     <p className="mt-3 text-xs text-muted tabular-nums">
-      {left !== null ? `Следующая раздача через ${left} с` : 'Ждём игроков'}
-      {online.nextVotes.length ? ` · готовы: ${online.nextVotes.length}` : ''}
+      {left !== null ? tr('Следующая раздача через {0} с', { 0: left }) : tr('Ждём игроков')}
+      {online.nextVotes.length ? tr(' · готовы: {0}', { 0: online.nextVotes.length }) : ''}
     </p>
   );
 }

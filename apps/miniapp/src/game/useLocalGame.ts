@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
+import { tr } from '../i18n';
 
 export const ME = 0;
 
 /** Omit that keeps each member of a union separate. */
 export type WithoutPlayer<A> = A extends unknown ? Omit<A, 'player'> : never;
-export const BOT_NAMES = ['Миша', 'Оля', 'Дима', 'Катя', 'Саша'];
+export const BOT_NAMES = [tr('Миша'), tr('Оля'), tr('Дима'), tr('Катя'), tr('Саша')];
 
 export function randomSeed(): number {
   const a = new Uint32Array(1);

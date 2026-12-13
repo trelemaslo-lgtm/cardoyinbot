@@ -39,15 +39,18 @@ Each phase ends with a working, tested project.
 - ✅ Engines in `packages/game-engines/src/{kozel,g108,thousand}`. Each file's header documents the exact
   variant it implements, and the same text is shown to players before a game. Options:
   - Козёл: CARD ARENA house rules (4-card hands with a stock, open/hidden trump, multi-card leads,
-    beat-or-discard, four-of-a-suit out of turn)
+    beat-or-discard, four-of-a-suit out of turn); 1 на 1 or 2 на 2; the losing side of each game gets a
+    penalty (30+ points −2, 1–29 −4, 0 −6; exactly 30 counts as "30 and more"), the first side to −12 loses
   - 108: exact-108 reset
   - Тысяча: bid step, barrel, bolts, 555
 - ✅ Bots and the play-vs-bots mode: `/bot/kozel`, `/bot/108` and `/bot/1000`, with team seating for Козёл
   and the bidding/прикуп UI for Тысяча. Tests in `tests/unit/trick-games.test.ts` include full bot-vs-bot
   games.
 - ✅ Online rooms for all four games through one adapter interface (`game-engines/src/online.ts`), tested
-  with whole games per player count in `tests/unit/online-adapters.test.ts`. An online Козёл match is one
-  game (to 61).
+  with whole games per player count in `tests/unit/online-adapters.test.ts`. An online Козёл room plays a
+  whole match to −12 penalties (1v1 or 2v2).
+- ✅ Interface languages: Russian and Uzbek (Latin). `apps/miniapp/src/i18n`: Russian text is the key,
+  `uz.ts` the dictionary; the choice lives on the device (Settings → Til / Язык), default from Telegram.
 
 ## Phase 4 — Social and progression (mostly done)
 

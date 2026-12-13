@@ -8,6 +8,7 @@ import { HUMAN, useBotGame, type BotGameConfig } from '../game/useBotGame';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
 import { useMe } from '../state/session';
+import { tr } from '../i18n';
 
 function readConfig(p: URLSearchParams): BotGameConfig {
   const n = Number(p.get('n'));
@@ -43,9 +44,9 @@ export function BotGamePage() {
   return (
     <div className="relative mx-auto flex h-dvh max-w-lg flex-col overflow-hidden px-3">
       <div className="safe-top flex items-center justify-between pt-2 text-xs font-bold text-muted">
-        <span>Дурак · {config.variant === 'perevodnoy' ? 'переводной' : 'подкидной'}</span>
+        <span>{tr('Дурак ·')} {config.variant === 'perevodnoy' ? tr('переводной') : tr('подкидной')}</span>
         <button type="button" onClick={() => navigate('/bot')} className="rounded-full px-3 py-1 text-accent">
-          Выйти
+          {tr('Выйти')}
         </button>
       </div>
 
@@ -58,27 +59,27 @@ export function BotGamePage() {
               <div className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent/15 text-accent">
                 <Trophy className="size-8" />
               </div>
-              <h2 className="mt-4 text-2xl font-extrabold">{draw ? 'Ничья' : iLost ? 'Вы — дурак 🃏' : 'Победа!'}</h2>
+              <h2 className="mt-4 text-2xl font-extrabold">{draw ? tr('Ничья') : iLost ? tr('Вы — дурак 🃏') : tr('Победа!')}</h2>
               <p className="mt-1 text-sm text-muted">
-                {draw ? 'Последние карты ушли одновременно' : iLost ? 'Повезёт в следующий раз' : `Дурак — ${names[view.loser!]}`}
+                {draw ? tr('Последние карты ушли одновременно') : iLost ? tr('Повезёт в следующий раз') : tr('Дурак — {0}', { 0: names[view.loser!] })}
               </p>
               <ol className="mt-4 space-y-1 text-left text-sm">
                 {view.finishedOrder.map((seat, i) => (
                   <li key={seat} className="flex justify-between rounded-xl bg-surface px-3 py-1.5">
                     <span>{i + 1}. {names[seat]}</span>
-                    <span className="text-muted">вышел</span>
+                    <span className="text-muted">{tr('вышел')}</span>
                   </li>
                 ))}
                 {view.loser !== null && (
                   <li className="flex justify-between rounded-xl bg-danger/15 px-3 py-1.5 font-bold text-danger">
                     <span>{names[view.loser]}</span>
-                    <span>дурак</span>
+                    <span>{tr('дурак')}</span>
                   </li>
                 )}
               </ol>
               <div className="mt-5 grid grid-cols-2 gap-2">
-                <Button variant="secondary" icon={<Home className="size-4" />} onClick={() => navigate('/bot')}>Меню</Button>
-                <Button icon={<RotateCcw className="size-4" />} onClick={game.restart}>Ещё раз</Button>
+                <Button variant="secondary" icon={<Home className="size-4" />} onClick={() => navigate('/bot')}>{tr('Меню')}</Button>
+                <Button icon={<RotateCcw className="size-4" />} onClick={game.restart}>{tr('Ещё раз')}</Button>
               </div>
             </Glass>
           </motion.div>

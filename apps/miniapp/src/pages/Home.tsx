@@ -7,22 +7,23 @@ import { LevelBar } from '../components/LevelBar';
 import { Button, Glass, SectionTitle } from '../components/ui';
 import { haptic } from '../lib/telegram';
 import { useMe } from '../state/session';
+import { tr } from '../i18n';
 
 const TILES = [
-  { to: '/games', label: 'Игры', hint: '4 классические игры', icon: Gamepad2 },
-  { to: '/friends', label: 'Друзья', hint: 'Пригласить и играть', icon: Users },
-  { to: '/tournaments', label: 'Турниры', hint: 'Сетки и призы', icon: Crown },
-  { to: '/leaderboard', label: 'Рейтинг', hint: 'Лучшие игроки', icon: Trophy },
-  { to: '/profile', label: 'Профиль', hint: 'Статистика', icon: User },
-  { to: '/settings', label: 'Настройки', hint: 'Тема, звук, карты', icon: Settings },
+  { to: '/games', label: tr('Игры'), hint: tr('4 классические игры'), icon: Gamepad2 },
+  { to: '/friends', label: tr('Друзья'), hint: tr('Пригласить и играть'), icon: Users },
+  { to: '/tournaments', label: tr('Турниры'), hint: tr('Сетки и призы'), icon: Crown },
+  { to: '/leaderboard', label: tr('Рейтинг'), hint: tr('Лучшие игроки'), icon: Trophy },
+  { to: '/profile', label: tr('Профиль'), hint: tr('Статистика'), icon: User },
+  { to: '/settings', label: tr('Настройки'), hint: tr('Тема, звук, карты'), icon: Settings },
 ] as const;
 
 function greeting() {
   const h = new Date().getHours();
-  if (h < 6) return 'Доброй ночи';
-  if (h < 12) return 'Доброе утро';
-  if (h < 18) return 'Добрый день';
-  return 'Добрый вечер';
+  if (h < 6) return tr('Доброй ночи');
+  if (h < 12) return tr('Доброе утро');
+  if (h < 18) return tr('Добрый день');
+  return tr('Добрый вечер');
 }
 
 export function HomePage() {
@@ -43,10 +44,10 @@ export function HomePage() {
         <CardFan skin={me.settings.cardSkin} fourColor={me.settings.fourColorSuits} />
         <div className="relative mt-1 grid grid-cols-2 gap-3">
           <Button onClick={() => navigate('/play')} icon={<Swords className="size-5" />}>
-            Играть
+            {tr('Играть')}
           </Button>
           <Button variant="secondary" onClick={() => navigate('/create')} icon={<Plus className="size-5" />}>
-            Комната
+            {tr('Комната')}
           </Button>
         </div>
       </Glass>
@@ -57,14 +58,14 @@ export function HomePage() {
         </div>
         <div className="min-w-0 flex-1">
           <div className="mb-2 flex items-baseline justify-between">
-            <span className="font-bold">Лига: {league.title}</span>
-            <span className="text-xs text-muted tabular-nums">{totalWins} побед · {totalPlayed} игр</span>
+            <span className="font-bold">{tr('Лига:')} {tr(league.title)}</span>
+            <span className="text-xs text-muted tabular-nums">{totalWins} {tr('побед ·')} {totalPlayed} {tr('игр')}</span>
           </div>
           <LevelBar xp={me.user.xp} />
         </div>
       </Glass>
 
-      <SectionTitle>Разделы</SectionTitle>
+      <SectionTitle>{tr('Разделы')}</SectionTitle>
       <div className="grid grid-cols-2 gap-3">
         {TILES.map((t, i) => (
           <motion.div key={t.to} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 * i }}>

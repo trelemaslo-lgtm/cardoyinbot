@@ -5,6 +5,7 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { GameArt } from '../components/GameArt';
 import { Badge, Button, Glass, SectionTitle } from '../components/ui';
 import { useMe } from '../state/session';
+import { tr } from '../i18n';
 
 export function GameDetailPage() {
   const { id } = useParams();
@@ -17,33 +18,33 @@ export function GameDetailPage() {
     <div>
       <Glass strong className="flex flex-col items-center px-5 pt-7 pb-6 text-center">
         <GameArt game={game.id} fourColor={me.settings.fourColorSuits} width={64} />
-        <h1 className="mt-4 text-3xl font-extrabold">{game.title}</h1>
-        <p className="text-sm text-muted">{game.subtitle}</p>
+        <h1 className="mt-4 text-3xl font-extrabold">{tr(game.title)}</h1>
+        <p className="text-sm text-muted">{tr(game.subtitle)}</p>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Badge><Users className="size-3" /> {game.minPlayers === game.maxPlayers ? game.minPlayers : `${game.minPlayers}–${game.maxPlayers}`}</Badge>
-          <Badge><Layers className="size-3" /> {game.deck} карт</Badge>
-          {game.teams && <Badge>Команды</Badge>}
+          <Badge><Layers className="size-3" /> {game.deck} {tr('карт')}</Badge>
+          {game.teams && <Badge>{tr('Команды')}</Badge>}
         </div>
       </Glass>
 
-      <SectionTitle>Кратко о правилах</SectionTitle>
-      <Glass className="p-5 text-[15px] leading-relaxed">{game.summary}</Glass>
+      <SectionTitle>{tr('Кратко о правилах')}</SectionTitle>
+      <Glass className="p-5 text-[15px] leading-relaxed">{tr(game.summary)}</Glass>
 
       {game.variants.length > 1 && (
         <>
-          <SectionTitle>Варианты</SectionTitle>
+          <SectionTitle>{tr('Варианты')}</SectionTitle>
           <div className="flex flex-wrap gap-2">
             {game.variants.map((v) => (
-              <span key={v.id} className="glass rounded-2xl px-4 py-2 text-sm font-semibold">{v.title}</span>
+              <span key={v.id} className="glass rounded-2xl px-4 py-2 text-sm font-semibold">{tr(v.title)}</span>
             ))}
           </div>
         </>
       )}
 
-      <Button className="mt-6" block onClick={() => navigate(BOT_PATH[game.id] ?? '/bot')} icon={<Bot className="size-5" />}>Играть с ботами</Button>
+      <Button className="mt-6" block onClick={() => navigate(BOT_PATH[game.id] ?? '/bot')} icon={<Bot className="size-5" />}>{tr('Играть с ботами')}</Button>
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <Button variant="secondary" onClick={() => navigate(`/play?game=${game.id}`)} icon={<Swords className="size-5" />}>Онлайн</Button>
-        <Button variant="secondary" onClick={() => navigate(`/create?game=${game.id}`)} icon={<Plus className="size-5" />}>Комната</Button>
+        <Button variant="secondary" onClick={() => navigate(`/play?game=${game.id}`)} icon={<Swords className="size-5" />}>{tr('Онлайн')}</Button>
+        <Button variant="secondary" onClick={() => navigate(`/create?game=${game.id}`)} icon={<Plus className="size-5" />}>{tr('Комната')}</Button>
       </div>
     </div>
   );

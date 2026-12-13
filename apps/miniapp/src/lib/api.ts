@@ -1,6 +1,7 @@
 import type {
   ApiError, AuthResponse, CreateRoomRequest, FriendsResponse, GameType, HistoryEntry, JoinResponse, LeaderboardResponse, MeResponse, ProgressResponse, RoomInfo, SettingsPatch,
 } from '@card-arena/shared-types';
+import { tr } from '../i18n';
 
 const BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/$/, '');
 
@@ -26,7 +27,7 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 10_0
   try {
     res = await fetch(`${BASE}${path}`, { ...init, headers, signal: controller.signal });
   } catch {
-    throw new ApiRequestError('Нет соединения с сервером', 0, 'network');
+    throw new ApiRequestError(tr('Нет соединения с сервером'), 0, 'network');
   } finally {
     clearTimeout(timer);
   }
@@ -63,13 +64,13 @@ export const api = {
 };
 
 /** A message for people, in place of the API's technical error text. */
-export function errorText(e: unknown, fallback = 'Что-то пошло не так'): string {
+export function errorText(e: unknown, fallback = tr('Что-то пошло не так')): string {
   if (!(e instanceof ApiRequestError)) return fallback;
-  if (e.code === 'network') return 'Нет соединения с сервером';
-  if (/migration missing/.test(e.message)) return 'Сервер не обновлён: в Supabase нужно выполнить 0004_online.sql';
-  if (/game server not configured/.test(e.message)) return 'Игровой сервер не настроен: выполните wrangler deploy';
-  if (e.status === 401) return 'Сессия истекла — перезапустите приложение';
-  if (e.status === 429) return 'Слишком много запросов, подождите немного';
-  if (e.status >= 500) return `Ошибка сервера (${e.status}): ${e.message}`;
+  if (e.code === 'network') return tr('Нет соединения с сервером');
+  if (/migration missing/.test(e.message)) return tr('Сервер не обновлён: в Supabase нужно выполнить 0004_online.sql');
+  if (/game server not configured/.test(e.message)) return tr('Игровой сервер не настроен: выполните wrangler deploy');
+  if (e.status === 401) return tr('Сессия истекла — перезапустите приложение');
+  if (e.status === 429) return tr('Слишком много запросов, подождите немного');
+  if (e.status >= 500) return tr('Ошибка сервера ({0}): {1}', { 0: e.status, 1: e.message });
   return e.message || fallback;
 }

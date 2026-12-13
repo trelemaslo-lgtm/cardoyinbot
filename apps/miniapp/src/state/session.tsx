@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_SETTINGS, type MeResponse, type SettingsPatch } from '@card-arena/shared-types';
-import { api, ApiRequestError, setSessionToken, setUnauthorizedHandler } from '../lib/api';
+import { api, ApiRequestError, errorText, setSessionToken, setUnauthorizedHandler } from '../lib/api';
 import { getInitData, readStartParamFromUrl, setHapticsEnabled, haptic } from '../lib/telegram';
 import { setSoundEnabled } from '../lib/sound';
+import { tr } from '../i18n';
 
 type Status = 'loading' | 'ready' | 'outside-telegram' | 'error';
 
@@ -44,7 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setStartParam(res.startParam ?? readStartParamFromUrl());
       setStatus('ready');
     } catch (e) {
-      setError(e instanceof ApiRequestError ? e.message : 'Не удалось войти');
+      setError(errorText(e, tr('Не удалось войти')));
       setStatus('error');
     } finally {
       loggingIn.current = false;

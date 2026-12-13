@@ -9,6 +9,7 @@ import { haptic } from '../lib/telegram';
 import { key, same, sortHand, SUIT_NAME, SUIT_SYMBOL, uiRank } from './cards';
 import type { Bubble } from './useBotGame';
 import { SeatIcon } from './parts';
+import { tr } from '../i18n';
 
 /** What the Durak table needs: the local bot game or an online room provide the same shape. */
 export interface DurakGame {
@@ -32,7 +33,7 @@ function Opponent({ game, seat }: { game: Game; seat: number }) {
   const { view, names, bubbles, thinking } = game;
   const p = view.players[seat]!;
   const place = view.finishedOrder.indexOf(seat);
-  const role = p.out ? `Вышел · ${place + 1}` : seat === view.defender ? (view.taking ? 'Берёт' : 'Отбивается') : seat === view.attacker ? 'Ходит' : null;
+  const role = p.out ? tr('Вышел · {0}', { 0: place + 1 }) : seat === view.defender ? (view.taking ? tr('Берёт') : tr('Отбивается')) : seat === view.attacker ? tr('Ходит') : null;
   const bubble = bubbles[seat];
   const active = thinking === seat;
   return (
@@ -99,10 +100,10 @@ function DeckPile({ game, skin }: { game: Game; skin: CardSkin }) {
         )}
       </div>
       <span className="text-[11px] font-bold text-muted tabular-nums">
-        {view.deckCount > 0 ? `${view.deckCount} в колоде` : 'колода пуста'}
+        {view.deckCount > 0 ? tr('{0} в колоде', { 0: view.deckCount }) : tr('колода пуста')}
       </span>
       <span className="text-[11px] font-extrabold text-accent">
-        Козырь {SUIT_SYMBOL[view.trump]} {SUIT_NAME[view.trump]}
+        {tr('Козырь')} {SUIT_SYMBOL[view.trump]} {SUIT_NAME[view.trump]}
       </span>
     </div>
   );
@@ -111,21 +112,21 @@ function DeckPile({ game, skin }: { game: Game; skin: CardSkin }) {
 function statusText(game: Game): string {
   const { view, names, thinking } = game;
   if (view.phase === 'finished') return '';
-  if (view.players[view.me]!.out) return 'Вы вышли из игры — доигрывают остальные';
+  if (view.players[view.me]!.out) return tr('Вы вышли из игры — доигрывают остальные');
   const l = view.legal;
   if (view.defender === view.me) {
-    if (view.taking) return 'Вы берёте — соперники подкидывают';
-    if (l.canTake) return view.legal.transfer.length ? 'Отбивайтесь, переводите или берите' : 'Отбивайтесь или берите';
-    return 'Вы отбились — ждём соперников';
+    if (view.taking) return tr('Вы берёте — соперники подкидывают');
+    if (l.canTake) return view.legal.transfer.length ? tr('Отбивайтесь, переводите или берите') : tr('Отбивайтесь или берите');
+    return tr('Вы отбились — ждём соперников');
   }
-  if (view.attacker === view.me && view.table.length === 0) return 'Ваш ход — выберите карту';
+  if (view.attacker === view.me && view.table.length === 0) return tr('Ваш ход — выберите карту');
   if (l.canPass) {
     const allCovered = view.table.every((t) => t.defense);
-    if (view.taking) return 'Соперник берёт — подкиньте или нажмите «Пас»';
-    return allCovered ? 'Подкиньте карту или нажмите «Бито»' : 'Можно подкинуть';
+    if (view.taking) return tr('Соперник берёт — подкиньте или нажмите «Пас»');
+    return allCovered ? tr('Подкиньте карту или нажмите «Бито»') : tr('Можно подкинуть');
   }
-  if (thinking !== null) return `${names[thinking]} думает…`;
-  return `Ход: ${names[view.attacker]} → ${names[view.defender]}`;
+  if (thinking !== null) return tr('{0} думает…', { 0: names[thinking] });
+  return tr('Ход: {0} → {1}', { 0: names[view.attacker], 1: names[view.defender] });
 }
 
 export function DurakTable({ game, skin, fourColor }: { game: Game; skin: CardSkin; fourColor: boolean }) {
@@ -168,7 +169,7 @@ export function DurakTable({ game, skin, fourColor }: { game: Game; skin: CardSk
 
   const others = view.players.map((_, i) => (view.me + 1 + i) % view.players.length).slice(0, view.players.length - 1);
   const myTurnToAct = l.attack.length > 0 || l.defend.length > 0 || l.transfer.length > 0 || l.canTake || l.canPass;
-  const passLabel = view.taking ? 'Пас' : view.table.length > 0 && view.table.every((t) => t.defense) ? 'Бито' : 'Пас';
+  const passLabel = view.taking ? tr('Пас') : view.table.length > 0 && view.table.every((t) => t.defense) ? tr('Бито') : tr('Пас');
 
   // Fan the hand so it always fits the screen width.
   const maxWidth = Math.min(typeof window !== 'undefined' ? window.innerWidth : 390, 512) - 24;
@@ -226,7 +227,7 @@ export function DurakTable({ game, skin, fourColor }: { game: Game; skin: CardSk
               })}
             </AnimatePresence>
             {view.table.length === 0 && view.phase === 'playing' && (
-              <p className="mt-16 text-center text-xs text-muted">Стол пуст</p>
+              <p className="mt-16 text-center text-xs text-muted">{tr('Стол пуст')}</p>
             )}
           </div>
           <div className="flex w-[52px] flex-col items-center pt-2">
@@ -236,7 +237,7 @@ export function DurakTable({ game, skin, fourColor }: { game: Game; skin: CardSk
                   <PlayingCard faceDown skin={skin} width={36} style={{ position: 'absolute', transform: 'rotate(-14deg)' }} />
                   <PlayingCard faceDown skin={skin} width={36} style={{ position: 'absolute', transform: 'rotate(9deg) translate(4px,2px)' }} />
                 </div>
-                <span className="text-[10px] font-bold text-muted">бито {view.discardCount}</span>
+                <span className="text-[10px] font-bold text-muted">{tr('бито')} {view.discardCount}</span>
               </>
             )}
           </div>
@@ -259,12 +260,12 @@ export function DurakTable({ game, skin, fourColor }: { game: Game; skin: CardSk
           <div className="flex min-h-12 gap-2">
             {l.canTake && (
               <Button variant="secondary" className="h-11 border border-danger/40 text-danger" icon={<Hand className="size-4" />} onClick={() => game.take()}>
-                Беру
+                {tr('Беру')}
               </Button>
             )}
             {selected && l.transfer.some((x) => same(x, selected)) && (
               <Button className="h-11" icon={<RotateCcw className="size-4" />} onClick={() => game.transfer(selected)}>
-                Перевести
+                {tr('Перевести')}
               </Button>
             )}
             {l.canPass && (
@@ -273,11 +274,11 @@ export function DurakTable({ game, skin, fourColor }: { game: Game; skin: CardSk
               </Button>
             )}
           </div>
-          {selected && defendTargets(selected).length > 1 && <p className="text-xs text-muted">Нажмите на карту на столе, которую хотите побить</p>}
+          {selected && defendTargets(selected).length > 1 && <p className="text-xs text-muted">{tr('Нажмите на карту на столе, которую хотите побить')}</p>}
         </div>
 
         {/* hand */}
-        <div className="safe-bottom relative mt-1 flex h-[132px] justify-center pb-2" aria-label="Ваши карты">
+        <div className="safe-bottom relative mt-1 flex h-[132px] justify-center pb-2" aria-label={tr('Ваши карты')}>
           <div className="relative h-full" style={{ width: hand.length ? HAND_W + step * (hand.length - 1) : 0 }}>
             <AnimatePresence>
               {hand.map((c, i) => {
@@ -297,7 +298,7 @@ export function DurakTable({ game, skin, fourColor }: { game: Game; skin: CardSk
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                     className={cx('absolute top-4 rounded-[7px]', !playable && myTurnToAct && 'brightness-75')}
                     style={{ left: i * step, zIndex: i, transformOrigin: '50% 120%' }}
-                    aria-label={`${uiRank(c)} ${SUIT_NAME[c.suit]}${playable ? ', можно сыграть' : ''}`}
+                    aria-label={`${uiRank(c)} ${SUIT_NAME[c.suit]}${playable ? tr(', можно сыграть') : ''}`}
                   >
                     <PlayingCard suit={c.suit} rank={uiRank(c)} width={HAND_W} fourColor={fourColor} className={cx(isSel && 'outline-3 outline-solid outline-accent')} />
                   </motion.button>

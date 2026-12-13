@@ -2,6 +2,7 @@ import { durak, type Card } from '@card-arena/game-engines';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
+import { tr } from '../i18n';
 
 export interface BotGameConfig {
   variant: durak.DurakVariant;
@@ -12,7 +13,7 @@ export interface BotGameConfig {
 }
 
 export const HUMAN = 0;
-const BOT_NAMES = ['Миша', 'Оля', 'Дима', 'Катя', 'Саша'];
+const BOT_NAMES = [tr('Миша'), tr('Оля'), tr('Дима'), tr('Катя'), tr('Саша')];
 
 export type Bubble = { text: string; tone: 'neutral' | 'warn' | 'good' };
 
@@ -24,9 +25,9 @@ function randomSeed(): number {
 
 export function bubbleFor(a: durak.DurakAction): Bubble | null {
   switch (a.type) {
-    case 'pass': return { text: 'Пас', tone: 'neutral' };
-    case 'take': return { text: 'Беру', tone: 'warn' };
-    case 'transfer': return { text: 'Перевод!', tone: 'good' };
+    case 'pass': return { text: tr('Пас'), tone: 'neutral' };
+    case 'take': return { text: tr('Беру'), tone: 'warn' };
+    case 'transfer': return { text: tr('Перевод!'), tone: 'good' };
     default: return null;
   }
 }
@@ -36,7 +37,7 @@ export function bubbleFor(a: durak.DurakAction): Bubble | null {
  * here it simply runs in the browser because nothing is at stake (no rating, no XP).
  */
 export function useBotGame(config: BotGameConfig) {
-  const names = ['Вы', ...BOT_NAMES.slice(0, config.opponents)];
+  const names = [tr('Вы'), ...BOT_NAMES.slice(0, config.opponents)];
   const create = useCallback(
     () =>
       durak.newGame({
@@ -107,7 +108,7 @@ export function useBotGame(config: BotGameConfig) {
         haptic.impact('light');
       } catch (e) {
         haptic.notify('error');
-        setError(e instanceof durak.DurakError ? errorText(e.code) : 'Так нельзя');
+        setError(e instanceof durak.DurakError ? errorText(e.code) : tr('Так нельзя'));
       }
     },
     [apply],
@@ -141,12 +142,12 @@ type HumanAction = durak.DurakAction extends infer A ? (A extends { player: numb
 
 export function errorText(code: durak.DurakErrorCode): string {
   switch (code) {
-    case 'rank_not_on_table': return 'Подкидывать можно только карты того же достоинства, что на столе';
-    case 'bout_limit': return 'Больше карт в этом отбое подкинуть нельзя';
-    case 'defender_cannot_cover': return 'У защищающегося не хватит карт, чтобы отбиться';
-    case 'does_not_beat': return 'Эта карта не бьёт';
-    case 'transfer_not_allowed': return 'Перевести нельзя';
-    case 'not_your_turn': return 'Сейчас не ваш ход';
-    default: return 'Так нельзя';
+    case 'rank_not_on_table': return tr('Подкидывать можно только карты того же достоинства, что на столе');
+    case 'bout_limit': return tr('Больше карт в этом отбое подкинуть нельзя');
+    case 'defender_cannot_cover': return tr('У защищающегося не хватит карт, чтобы отбиться');
+    case 'does_not_beat': return tr('Эта карта не бьёт');
+    case 'transfer_not_allowed': return tr('Перевести нельзя');
+    case 'not_your_turn': return tr('Сейчас не ваш ход');
+    default: return tr('Так нельзя');
   }
 }

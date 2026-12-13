@@ -10,6 +10,7 @@ import { BOT_NAMES, ME, useLocalGame, type LocalGameSpec, type TableProps } from
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
 import { useMe } from '../state/session';
+import { tr } from '../i18n';
 
 const SUITS = ['spades', 'clubs', 'diamonds', 'hearts'] as const;
 
@@ -19,15 +20,15 @@ function sort1000(hand: Card[], trump: Card['suit'] | null): Card[] {
 }
 
 export function errorText(e: unknown): string {
-  if (!(e instanceof thousand.ThousandError)) return 'Так нельзя';
+  if (!(e instanceof thousand.ThousandError)) return tr('Так нельзя');
   switch (e.code) {
-    case 'must_follow': return 'Нужно ходить в масть';
-    case 'must_trump': return 'Нет масти — нужно бить козырем';
-    case 'bid_too_high': return 'Без марьяжа нельзя заказывать больше 120';
-    case 'bid_too_low': return 'Заказ должен быть выше текущего';
-    case 'bad_cards': return 'Выберите нужное количество карт';
-    case 'not_your_turn': return 'Сейчас не ваш ход';
-    default: return 'Так нельзя';
+    case 'must_follow': return tr('Нужно ходить в масть');
+    case 'must_trump': return tr('Нет масти — нужно бить козырем');
+    case 'bid_too_high': return tr('Без марьяжа нельзя заказывать больше 120');
+    case 'bid_too_low': return tr('Заказ должен быть выше текущего');
+    case 'bad_cards': return tr('Выберите нужное количество карт');
+    case 'not_your_turn': return tr('Сейчас не ваш ход');
+    default: return tr('Так нельзя');
   }
 }
 
@@ -41,7 +42,7 @@ export function ThousandGamePage() {
     bolts: params.get('bolts') !== '0',
     dump555: params.get('dump') === '1',
   };
-  const names = ['Вы', ...BOT_NAMES.slice(0, n)];
+  const names = [tr('Вы'), ...BOT_NAMES.slice(0, n)];
 
   const spec = useMemo<LocalGameSpec<thousand.ThousandState, thousand.ThousandAction, thousand.ThousandView>>(
     () => ({
@@ -116,24 +117,24 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
   const bubble = (s: number): string | null => {
     if (view.phase === 'bidding') {
       const b = view.bids[s];
-      return b === undefined ? null : b === 'pass' ? 'Пас' : String(b);
+      return b === undefined ? null : b === 'pass' ? tr('Пас') : String(b);
     }
-    if (marriageShown && lastMarriage!.seat === s) return `Марьяж ${SUIT_SYMBOL[lastMarriage!.suit]} +${thousand.MARRIAGE[lastMarriage!.suit]}`;
+    if (marriageShown && lastMarriage!.seat === s) return tr('Марьяж {0} +{1}', { 0: SUIT_SYMBOL[lastMarriage!.suit], 1: thousand.MARRIAGE[lastMarriage!.suit] });
     return null;
   };
 
   const status = (() => {
     if (view.phase === 'bidding') {
-      return myTurn ? `Торг: текущий заказ ${view.bid} (${names[view.bidder]}). Ваше слово` : thinking !== null ? `${names[thinking]} торгуется…` : '';
+      return myTurn ? tr('Торг: текущий заказ {0} ({1}). Ваше слово', { 0: view.bid, 1: names[view.bidder] }) : thinking !== null ? tr('{0} торгуется…', { 0: names[thinking] }) : '';
     }
     if (view.phase === 'prikup') {
-      if (!myTurn) return `${names[view.declarer]} забирает прикуп (заказ ${view.bid})`;
-      return view.active.length === 2 ? `Выберите ${need} карты в снос` : `Отдайте по карте соперникам: выбрано ${picked.length} из ${need}`;
+      if (!myTurn) return tr('{0} забирает прикуп (заказ {1})', { 0: names[view.declarer], 1: view.bid });
+      return view.active.length === 2 ? tr('Выберите {0} карты в снос', { 0: need }) : tr('Отдайте по карте соперникам: выбрано {0} из {1}', { 0: picked.length, 1: need });
     }
     if (view.phase === 'playing') {
-      if (myTurn) return view.trick.length ? 'Ваш ход' : 'Ваш ход — выберите карту';
-      if (hold && view.lastTrickWinner !== null) return `Взятку берёт ${view.lastTrickWinner === ME ? 'вы' : names[view.lastTrickWinner]}`;
-      return thinking !== null ? `${names[thinking]} думает…` : '';
+      if (myTurn) return view.trick.length ? tr('Ваш ход') : tr('Ваш ход — выберите карту');
+      if (hold && view.lastTrickWinner !== null) return tr('Взятку берёт {0}', { 0: view.lastTrickWinner === ME ? tr('вы') : names[view.lastTrickWinner] });
+      return thinking !== null ? tr('{0} думает…', { 0: names[thinking] }) : '';
     }
     return '';
   })();
@@ -145,7 +146,7 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
       cards={view.active.includes(s) ? view.players[s]!.cards : undefined}
       active={view.turn === s && !finished && view.phase !== 'dealOver'}
       sub={<span className={view.players[s]!.score >= 880 ? 'text-accent' : 'text-muted'}>{view.players[s]!.score}</span>}
-      tag={!view.active.includes(s) ? 'сдаёт' : view.phase !== 'bidding' && view.declarer === s ? `заказ ${view.bid}` : null}
+      tag={!view.active.includes(s) ? tr('сдаёт') : view.phase !== 'bidding' && view.declarer === s ? tr('заказ {0}', { 0: view.bid }) : null}
       tagTone={!view.active.includes(s) ? 'muted' : 'accent'}
       bubble={bubble(s)}
     />
@@ -155,9 +156,9 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
   return (
     <div className="relative mx-auto flex h-dvh max-w-lg flex-col overflow-hidden px-3">
       <TableHeader
-        title={`Тысяча · ${view.trump ? `козырь ${SUIT_SYMBOL[view.trump]}` : 'без козыря'}`}
+        title={tr('Тысяча · {0}', { 0: view.trump ? tr('козырь {0}', { 0: SUIT_SYMBOL[view.trump] }) : tr('без козыря') })}
         exitTo={exitTo}
-        right={<span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums">Вы: {view.players[ME]!.score}</span>}
+        right={<span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums">{tr('Вы:')} {view.players[ME]!.score}</span>}
       />
       <div className="mt-2 flex justify-around">
         {byPos('top-left')}
@@ -174,7 +175,7 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
                   <PlayingCard key={i} faceDown skin={me.settings.cardSkin} width={44} style={{ marginLeft: i ? -18 : 0 }} />
                 ))}
               </div>
-              <span className="text-[11px] font-bold text-muted">прикуп</span>
+              <span className="text-[11px] font-bold text-muted">{tr('прикуп')}</span>
             </div>
           )}
           {view.phase === 'prikup' && (
@@ -184,7 +185,7 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
                   <PlayingCard key={key(c)} suit={c.suit} rank={uiRank(c)} width={46} fourColor={fourColor} />
                 ))}
               </div>
-              <span className="text-[11px] font-bold text-muted">прикуп → {names[view.declarer]}</span>
+              <span className="text-[11px] font-bold text-muted">{tr('прикуп →')} {names[view.declarer]}</span>
             </div>
           )}
           {(view.phase === 'playing' || view.phase === 'dealOver' || finished) && (
@@ -196,7 +197,7 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
 
       {view.phase === 'playing' && (
         <p className="text-center text-[11px] font-bold text-muted tabular-nums">
-          {names[view.declarer]}: {view.taken[view.declarer]} из {view.bid}
+          {names[view.declarer]}: {view.taken[view.declarer]} {tr('из')} {view.bid}
           {opponents.map((o) => ` · ${names[o]}: ${view.taken[o]}`).join('')}
         </p>
       )}
@@ -206,17 +207,17 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
         {myTurn && view.phase === 'bidding' && (
           <div className="flex items-center gap-2">
             <Button variant="secondary" className="h-11" onClick={() => game.act({ type: 'pass' })}>
-              Пас
+              {tr('Пас')}
             </Button>
             {view.bid + view.rules.bidStep <= view.maxBid ? (
               <>
                 <Stepper value={myBid} min={view.bid + view.rules.bidStep} max={view.maxBid} step={view.rules.bidStep} onChange={setMyBid} />
                 <Button className="h-11" onClick={() => game.act({ type: 'bid', amount: myBid })}>
-                  Заказать
+                  {tr('Заказать')}
                 </Button>
               </>
             ) : (
-              <span className="text-xs text-muted">Выше {view.maxBid} без марьяжа нельзя</span>
+              <span className="text-xs text-muted">{tr('Выше')} {view.maxBid} {tr('без марьяжа нельзя')}</span>
             )}
           </div>
         )}
@@ -224,7 +225,7 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
           <Glass className="w-full p-3">
             <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-bold">
               {view.active.length === 2 ? (
-                <span className="text-muted">В снос: {picked.length} / {need}</span>
+                <span className="text-muted">{tr('В снос:')} {picked.length} / {need}</span>
               ) : (
                 opponents.map((o, i) => (
                   <span key={o} className="flex items-center gap-1 rounded-full bg-surface px-2 py-1">
@@ -234,10 +235,10 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
               )}
             </div>
             <div className="mt-2 flex items-center justify-center gap-2">
-              <span className="text-xs text-muted">Заказ</span>
+              <span className="text-xs text-muted">{tr('Заказ')}</span>
               <Stepper value={finalBid} min={view.bid} max={raiseMax} step={view.rules.bidStep} onChange={setFinalBid} />
               <Button className="h-10" icon={<Check className="size-4" />} disabled={picked.length !== need} onClick={() => game.act({ type: 'distribute', cards: picked, bid: finalBid })}>
-                Играть
+                {tr('Играть')}
               </Button>
             </div>
           </Glass>
@@ -255,8 +256,8 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
       <ResultModal
         open={view.phase === 'dealOver' && !hold}
         icon={<ArrowRight className="size-7" />}
-        title={view.lastDeal ? `${view.lastDeal.declarer === ME ? 'Вы' : names[view.lastDeal.declarer]}: ${view.lastDeal.made ? 'сыграно' : 'не сыграно'} ${view.lastDeal.bid}` : ''}
-        primary={{ label: online ? `Готов${online.nextVotes.includes(ME) ? ' ✓' : ''}` : 'Следующая раздача', onClick: game.nextDeal, icon: <ArrowRight className="size-4" /> }}
+        title={view.lastDeal ? `${view.lastDeal.declarer === ME ? tr('Вы') : names[view.lastDeal.declarer]}: ${view.lastDeal.made ? tr('сыграно') : tr('не сыграно')} ${view.lastDeal.bid}` : ''}
+        primary={{ label: online ? tr('Готов{0}', { 0: online.nextVotes.includes(ME) ? ' ✓' : '' }) : tr('Следующая раздача'), onClick: game.nextDeal, icon: <ArrowRight className="size-4" /> }}
       >
         <DealTable view={view} names={names} me={ME} />
         {online && <NextHint online={online} />}
@@ -264,9 +265,9 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
       <ResultModal
         open={finished && !hold && !online}
         icon={<Trophy className="size-7" />}
-        title={won ? 'Победа — 1000!' : `Победил ${names[view.winner ?? 0]}`}
-        primary={{ label: 'Ещё раз', onClick: game.restart }}
-        secondary={{ label: 'Меню', onClick: () => navigate(exitTo) }}
+        title={won ? tr('Победа — 1000!') : tr('Победил {0}', { 0: names[view.winner ?? 0] })}
+        primary={{ label: tr('Ещё раз'), onClick: game.restart }}
+        secondary={{ label: tr('Меню'), onClick: () => navigate(exitTo) }}
       >
         <DealTable view={view} names={names} me={ME} />
       </ResultModal>
@@ -278,11 +279,11 @@ function Stepper({ value, min, max, step, onChange }: { value: number; min: numb
   const v = Math.min(max, Math.max(min, value));
   return (
     <div className="flex items-center gap-1 rounded-2xl bg-surface p-1">
-      <button type="button" aria-label="Меньше" disabled={v <= min} onClick={() => onChange(v - step)} className="grid size-9 place-items-center rounded-xl disabled:opacity-30">
+      <button type="button" aria-label={tr('Меньше')} disabled={v <= min} onClick={() => onChange(v - step)} className="grid size-9 place-items-center rounded-xl disabled:opacity-30">
         <Minus className="size-4" />
       </button>
       <span className="w-10 text-center font-extrabold tabular-nums">{v}</span>
-      <button type="button" aria-label="Больше" disabled={v >= max} onClick={() => onChange(v + step)} className="grid size-9 place-items-center rounded-xl disabled:opacity-30">
+      <button type="button" aria-label={tr('Больше')} disabled={v >= max} onClick={() => onChange(v + step)} className="grid size-9 place-items-center rounded-xl disabled:opacity-30">
         <Plus className="size-4" />
       </button>
     </div>
@@ -293,11 +294,11 @@ function noteText(note: string, names: string[]): string | null {
   const [kind, seat] = note.split(':');
   const who = names[Number(seat)];
   switch (kind) {
-    case 'bolt': return `${who}: болт`;
-    case 'bolt3': return `${who}: третий болт, −120`;
-    case 'barrel': return `${who} на бочке (880)`;
-    case 'barrelFall': return `${who} падает с бочки, −120`;
-    case 'dump': return `${who}: самосвал 555 → 0`;
+    case 'bolt': return tr('{0}: болт', { 0: who });
+    case 'bolt3': return tr('{0}: третий болт, −120', { 0: who });
+    case 'barrel': return tr('{0} на бочке (880)', { 0: who });
+    case 'barrelFall': return tr('{0} падает с бочки, −120', { 0: who });
+    case 'dump': return tr('{0}: самосвал 555 → 0', { 0: who });
     default: return null;
   }
 }
@@ -311,7 +312,7 @@ function DealTable({ view, names, me: ME }: { view: thousand.ThousandView; names
         <div key={i} className={cx('grid grid-cols-[1fr_auto_auto] gap-3 rounded-xl bg-surface px-3 py-1.5 text-left tabular-nums', i === ME && 'font-bold')}>
           <span>
             {names[i]}
-            {i === d.declarer ? ' · заказ' : ''}
+            {i === d.declarer ? tr(' · заказ') : ''}
           </span>
           <span className={cx(d.delta[i]! < 0 ? 'text-danger' : 'text-muted')}>{d.delta[i]! > 0 ? `+${d.delta[i]}` : d.delta[i]}</span>
           <span className="w-12 text-right">{p.score}</span>

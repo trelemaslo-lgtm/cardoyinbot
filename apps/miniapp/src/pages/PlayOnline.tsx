@@ -9,6 +9,7 @@ import { haptic, shareInvite } from '../lib/telegram';
 import { LAST_ROOM_KEY } from './Room';
 import { useMe } from '../state/session';
 import { cx } from '../components/ui';
+import { tr } from '../i18n';
 
 export function PlayOnlinePage() {
   const me = useMe();
@@ -46,38 +47,38 @@ export function PlayOnlinePage() {
       const { code: c } = await api.quickMatch({ game, variant: selected.variants[0]!.id, maxPlayers: n, turnSeconds: 30 });
       navigate(`/room/${c}`);
     } catch (e) {
-      setErr(errorText(e, 'Не получилось начать поиск'));
+      setErr(errorText(e, tr('Не получилось начать поиск')));
       setBusy(null);
     }
   };
 
   const join = async () => {
-    if (!/^[A-Z0-9]{6}$/.test(code)) return setErr('Код — 6 символов');
+    if (!/^[A-Z0-9]{6}$/.test(code)) return setErr(tr('Код — 6 символов'));
     setBusy('join');
     setErr(null);
     try {
       const r = await api.room(code);
       if (r.status !== 'lobby' && !r.seats.some((s) => s.userId === me.user.id)) {
-        setErr(r.status === 'playing' ? 'В этой комнате уже идёт игра' : 'Игра в этой комнате закончилась');
+        setErr(r.status === 'playing' ? tr('В этой комнате уже идёт игра') : tr('Игра в этой комнате закончилась'));
         setBusy(null);
         return;
       }
       navigate(`/room/${code}`);
     } catch (e) {
-      setErr(e instanceof ApiRequestError && e.status === 404 ? 'Комната не найдена' : errorText(e));
+      setErr(e instanceof ApiRequestError && e.status === 404 ? tr('Комната не найдена') : errorText(e));
       setBusy(null);
     }
   };
 
   return (
     <div>
-      <PageHeader title="Играть онлайн" subtitle="Случайные соперники или комната по коду" />
+      <PageHeader title={tr('Играть онлайн')} subtitle={tr('Случайные соперники или комната по коду')} />
 
       {invitedCode && (
         <Glass strong className="mb-4 flex items-center gap-3 p-4">
           <span className="grid size-11 place-items-center rounded-2xl bg-accent/15 text-accent"><Hash className="size-5" /></span>
           <div className="flex-1">
-            <p className="font-bold">Вас пригласили в комнату</p>
+            <p className="font-bold">{tr('Вас пригласили в комнату')}</p>
             <p className="font-mono text-lg tracking-[0.3em] text-accent">{invitedCode}</p>
           </div>
         </Glass>
@@ -87,14 +88,14 @@ export function PlayOnlinePage() {
         <Glass strong className="mb-4 flex items-center gap-3 p-4">
           <span className="grid size-11 place-items-center rounded-2xl bg-accent/15 text-accent"><RotateCcw className="size-5" /></span>
           <div className="flex-1">
-            <p className="font-bold">{resume.status === 'playing' ? 'Ваша игра продолжается' : 'Вы в комнате'}</p>
+            <p className="font-bold">{resume.status === 'playing' ? tr('Ваша игра продолжается') : tr('Вы в комнате')}</p>
             <p className="font-mono text-sm tracking-[0.2em] text-muted">{resume.code}</p>
           </div>
-          <Button className="h-10 px-4" onClick={() => navigate(`/room/${resume.code}`)}>Вернуться</Button>
+          <Button className="h-10 px-4" onClick={() => navigate(`/room/${resume.code}`)}>{tr('Вернуться')}</Button>
         </Glass>
       )}
 
-      <SectionTitle>Игра</SectionTitle>
+      <SectionTitle>{tr('Игра')}</SectionTitle>
       <div className="grid grid-cols-2 gap-2">
         {GAMES.map((g) => (
           <button
@@ -104,8 +105,8 @@ export function PlayOnlinePage() {
             className={cx('rounded-2xl px-4 py-3 text-left transition-all', g.id === game ? 'glass-strong outline-2 outline-solid outline-accent' : 'glass')}
             aria-pressed={g.id === game}
           >
-            <span className="block font-bold">{g.title}</span>
-            <span className="block text-xs text-muted">{g.minPlayers === g.maxPlayers ? g.minPlayers : `${g.minPlayers}–${g.maxPlayers}`} игрока</span>
+            <span className="block font-bold">{tr(g.title)}</span>
+            <span className="block text-xs text-muted">{g.minPlayers === g.maxPlayers ? g.minPlayers : `${g.minPlayers}–${g.maxPlayers}`} {tr('игрока')}</span>
           </button>
         ))}
       </div>
@@ -114,12 +115,12 @@ export function PlayOnlinePage() {
         <div className="flex items-center gap-3">
           <span className="bg-accent-gradient grid size-11 place-items-center rounded-2xl text-on-accent"><Bot className="size-5" /></span>
           <div className="flex-1">
-            <p className="font-bold">Игра с ботами · {selected.title}</p>
-            <p className="text-xs text-muted">{game === 'kozel' ? 'Вы с ботом-партнёром против двух ботов' : 'Боты-соперники, две сложности'}</p>
+            <p className="font-bold">{tr('Игра с ботами ·')} {tr(selected.title)}</p>
+            <p className="text-xs text-muted">{game === 'kozel' ? tr('Вы с ботом-партнёром против двух ботов') : tr('Боты-соперники, две сложности')}</p>
           </div>
         </div>
         <Button className="mt-4" block icon={<Bot className="size-5" />} onClick={() => navigate(BOT_PATH[game] ?? '/bot')}>
-          Играть с ботами
+          {tr('Играть с ботами')}
         </Button>
       </Glass>
 
@@ -127,8 +128,8 @@ export function PlayOnlinePage() {
         <div className="flex items-center gap-3">
           <span className="grid size-11 place-items-center rounded-2xl bg-accent/12 text-accent"><Shuffle className="size-5" /></span>
           <div className="flex-1">
-            <p className="font-bold">Быстрая игра · {selected.title}</p>
-            <p className="text-xs text-muted">Случайные живые соперники · рейтинговая игра</p>
+            <p className="font-bold">{tr('Быстрая игра ·')} {tr(selected.title)}</p>
+            <p className="text-xs text-muted">{tr('Случайные живые соперники · рейтинговая игра')}</p>
           </div>
         </div>
         {counts.length > 1 && (
@@ -141,16 +142,16 @@ export function PlayOnlinePage() {
             ))}
           </div>
         )}
-        <Button className="mt-3" block loading={busy === 'match'} icon={<Swords className="size-5" />} onClick={quick}>Найти соперников</Button>
-        <p className="mt-2 text-center text-[11px] text-muted">Если никого нет — через 20 с можно позвать ботов (без рейтинга)</p>
+        <Button className="mt-3" block loading={busy === 'match'} icon={<Swords className="size-5" />} onClick={quick}>{tr('Найти соперников')}</Button>
+        <p className="mt-2 text-center text-[11px] text-muted">{tr('Если никого нет — через 20 с можно позвать ботов (без рейтинга)')}</p>
       </Glass>
 
       <Button variant="secondary" block className="mt-3" icon={<Plus className="size-5" />} onClick={() => navigate(`/create?game=${game}`)}>
-        Создать комнату для друзей
+        {tr('Создать комнату для друзей')}
       </Button>
 
       <Glass className="mt-3 p-5">
-        <p className="mb-3 font-bold">Войти по коду комнаты</p>
+        <p className="mb-3 font-bold">{tr('Войти по коду комнаты')}</p>
         <div className="flex gap-2">
           <input
             value={code}
@@ -159,10 +160,10 @@ export function PlayOnlinePage() {
             inputMode="text"
             autoCapitalize="characters"
             maxLength={6}
-            aria-label="Код комнаты"
+            aria-label={tr('Код комнаты')}
             className="glass h-12 min-w-0 flex-1 rounded-2xl px-4 font-mono text-lg tracking-[0.3em] text-ink placeholder:text-muted/50 outline-none focus:ring-2 focus:ring-accent"
           />
-          <Button className="px-4" loading={busy === 'join'} disabled={code.length !== 6} onClick={join}>Войти</Button>
+          <Button className="px-4" loading={busy === 'join'} disabled={code.length !== 6} onClick={join}>{tr('Войти')}</Button>
         </div>
       </Glass>
       {err && <p className="mt-3 text-center text-sm font-bold text-danger">{err}</p>}
@@ -172,9 +173,9 @@ export function PlayOnlinePage() {
         block
         className="mt-3"
         icon={<Send className="size-4" />}
-        onClick={() => shareInvite(`ref_${me.user.telegramId}`, 'Сыграем в CARD ARENA? 🃏')}
+        onClick={() => shareInvite(`ref_${me.user.telegramId}`, tr('Сыграем в CARD ARENA? 🃏'))}
       >
-        Позвать друга в CARD ARENA
+        {tr('Позвать друга в CARD ARENA')}
       </Button>
     </div>
   );

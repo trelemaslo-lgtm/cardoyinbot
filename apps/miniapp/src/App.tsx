@@ -8,6 +8,7 @@ import { HomePage } from './pages/Home';
 import { SessionProvider, useSession } from './state/session';
 import { useApplyTheme } from './state/theme';
 import { DEFAULT_SETTINGS } from '@card-arena/shared-types';
+import { tr } from './i18n';
 
 /**
  * lazy() that survives a new deployment: if an old cached page asks for a chunk that no longer exists,
@@ -46,10 +47,10 @@ class PageErrorBoundary extends Component<{ children: ReactNode; resetKey: strin
     if (!this.state.error) return this.props.children;
     return (
       <div className="py-16 text-center">
-        <p className="text-lg font-bold">Не удалось открыть экран</p>
+        <p className="text-lg font-bold">{tr('Не удалось открыть экран')}</p>
         <p className="mt-1 text-xs break-words text-muted">{this.state.error.message}</p>
         <button type="button" className="mt-5 rounded-2xl bg-accent px-5 py-3 font-bold text-on-accent" onClick={() => window.location.reload()}>
-          Обновить
+          {tr('Обновить')}
         </button>
       </div>
     );
@@ -83,7 +84,7 @@ function Gate() {
 
   if (status === 'loading') return <LoadingScreen />;
   if (status === 'outside-telegram') return <OutsideTelegramScreen />;
-  if (status === 'error' || !me) return <ErrorScreen message={error ?? 'Неизвестная ошибка'} onRetry={retry} />;
+  if (status === 'error' || !me) return <ErrorScreen message={error ?? tr('Неизвестная ошибка')} onRetry={retry} />;
 
   return (
     <AppShell>

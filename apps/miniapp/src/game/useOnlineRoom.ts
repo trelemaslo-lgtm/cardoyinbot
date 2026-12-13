@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiRequestError, errorText } from '../lib/api';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
+import { tr } from '../i18n';
 
 export interface GameFrame {
   view: unknown;
@@ -55,11 +56,11 @@ export function useOnlineRoom(code: string) {
         join = await api.joinRoom(code);
       } catch (e) {
         if (e instanceof ApiRequestError && (e.status === 404 || e.status === 400)) {
-          setFatal(e.status === 404 ? 'Комната не найдена или уже закрыта' : e.message);
+          setFatal(e.status === 404 ? tr('Комната не найдена или уже закрыта') : e.message);
           setConn('closed');
           return;
         }
-        setProblem(errorText(e, 'Не удалось войти в комнату'));
+        setProblem(errorText(e, tr('Не удалось войти в комнату')));
         return schedule();
       }
       if (!alive.current) return;
@@ -102,7 +103,7 @@ export function useOnlineRoom(code: string) {
             break;
           case 'error':
             if (FATAL.has(m.code)) {
-              setFatal(m.message);
+              setFatal(tr(m.message));
               alive.current = false;
             } else {
               haptic.notify('error');
@@ -121,7 +122,7 @@ export function useOnlineRoom(code: string) {
         if (wsRef.current === ws) wsRef.current = null;
         if (ev.code === 1000 && ev.reason === 'left') alive.current = false;
         if (!alive.current) return setConn('closed');
-        if (!opened) setProblem(`Игровой сервер не отвечает (код ${ev.code})`);
+        if (!opened) setProblem(tr('Игровой сервер не отвечает (код {0})', { 0: ev.code }));
         schedule();
       };
     };
@@ -162,7 +163,7 @@ export function useOnlineRoom(code: string) {
   const send = useCallback((msg: ClientMsg) => {
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) {
-      setError({ code: 'offline', message: 'Нет соединения — переподключаемся…' });
+      setError({ code: 'offline', message: tr('Нет соединения — переподключаемся…') });
       return false;
     }
     ws.send(JSON.stringify(msg));

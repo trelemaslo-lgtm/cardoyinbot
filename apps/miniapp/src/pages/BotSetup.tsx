@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Glass, PageHeader, SectionTitle, Segmented, Toggle, Button, cx } from '../components/ui';
 import { haptic } from '../lib/telegram';
+import { tr } from '../i18n';
 
 export function BotSetupPage() {
   const navigate = useNavigate();
@@ -19,12 +20,12 @@ export function BotSetupPage() {
 
   return (
     <div>
-      <PageHeader title="Дурак с ботами" subtitle="Тренировка без ожидания соперников" />
+      <PageHeader title={tr('Дурак с ботами')} subtitle={tr('Тренировка без ожидания соперников')} />
 
-      <SectionTitle>Вариант</SectionTitle>
-      <Segmented value={variant} onChange={setVariant} options={[{ value: 'podkidnoy', label: 'Подкидной' }, { value: 'perevodnoy', label: 'Переводной' }]} />
+      <SectionTitle>{tr('Вариант')}</SectionTitle>
+      <Segmented value={variant} onChange={setVariant} options={[{ value: 'podkidnoy', label: tr('Подкидной') }, { value: 'perevodnoy', label: tr('Переводной') }]} />
 
-      <SectionTitle>Соперники-боты</SectionTitle>
+      <SectionTitle>{tr('Соперники-боты')}</SectionTitle>
       <div className="flex gap-2">
         {[1, 2, 3, 4, 5].map((n) => (
           <button key={n} type="button" onClick={() => { haptic.tap(); setOpponents(n); }} aria-pressed={n === opponents}
@@ -33,29 +34,29 @@ export function BotSetupPage() {
           </button>
         ))}
       </div>
-      <p className="mt-2 px-1 text-xs text-muted">Всего за столом: {opponents + 1} игрока</p>
+      <p className="mt-2 px-1 text-xs text-muted">{tr('Всего за столом:')} {opponents + 1} {tr('игрока')}</p>
 
-      <SectionTitle>Сложность</SectionTitle>
-      <Segmented value={level} onChange={setLevel} options={[{ value: 'easy', label: 'Лёгкий' }, { value: 'normal', label: 'Средний' }]} />
+      <SectionTitle>{tr('Сложность')}</SectionTitle>
+      <Segmented value={level} onChange={setLevel} options={[{ value: 'easy', label: tr('Лёгкий') }, { value: 'normal', label: tr('Средний') }]} />
 
-      <SectionTitle>Правила</SectionTitle>
+      <SectionTitle>{tr('Правила')}</SectionTitle>
       <Glass className="divide-y divide-line overflow-hidden">
-        <Toggle checked={first5} onChange={setFirst5} label="Первый отбой — 5 карт" description="В самом первом отбое можно подкинуть не больше 5 карт" />
+        <Toggle checked={first5} onChange={setFirst5} label={tr('Первый отбой — 5 карт')} description={tr('В самом первом отбое можно подкинуть не больше 5 карт')} />
         {opponents >= 2 && (
           <Toggle
             checked={throwIn === 'neighbors'}
             onChange={(v) => setThrowIn(v ? 'neighbors' : 'all')}
-            label="Подкидывают только соседи"
-            description="Иначе подкидывать может любой игрок, кроме отбивающегося"
+            label={tr('Подкидывают только соседи')}
+            description={tr('Иначе подкидывать может любой игрок, кроме отбивающегося')}
           />
         )}
       </Glass>
 
       <Button className="mt-6" block icon={<Play className="size-5" />} onClick={start}>
-        Начать игру
+        {tr('Начать игру')}
       </Button>
       <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-muted">
-        <Bot className="size-3.5" /> Партии с ботами не влияют на рейтинг и опыт
+        <Bot className="size-3.5" /> {tr('Партии с ботами не влияют на рейтинг и опыт')}
       </p>
     </div>
   );

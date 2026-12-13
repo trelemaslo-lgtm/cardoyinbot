@@ -6,6 +6,7 @@ import { Avatar } from '../components/Avatar';
 import { Button, EmptyState, Glass, PageHeader, Segmented, Skeleton, cx } from '../components/ui';
 import { api, ApiRequestError } from '../lib/api';
 import { useMe } from '../state/session';
+import { tr } from '../i18n';
 
 const MEDAL = ['#f7d77a', '#d1d5db', '#d39a6a'];
 
@@ -17,8 +18,8 @@ function Row({ e, me }: { e: LeaderboardEntry; me?: boolean }) {
       </span>
       <Avatar name={e.firstName} src={e.photoUrl} size={38} />
       <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold">{e.firstName}{me && <span className="text-accent"> · вы</span>}</p>
-        <p className="text-xs text-muted">Ур. {e.level} · {leagueForRating(e.rating).title} · {e.wins}/{e.played}</p>
+        <p className="truncate font-semibold">{e.firstName}{me && <span className="text-accent"> {tr('· вы')}</span>}</p>
+        <p className="text-xs text-muted">{tr('Ур.')} {e.level} · {tr(leagueForRating(e.rating).title)} · {e.wins}/{e.played}</p>
       </div>
       <span className="font-extrabold text-accent tabular-nums">{e.rating}</span>
     </div>
@@ -38,7 +39,7 @@ export function LeaderboardPage() {
     try {
       setData(await api.leaderboard(game, period));
     } catch (e) {
-      setError(e instanceof ApiRequestError ? e.message : 'Ошибка загрузки');
+      setError(e instanceof ApiRequestError ? e.message : tr('Ошибка загрузки'));
     }
   }, [game, period]);
 
@@ -50,24 +51,24 @@ export function LeaderboardPage() {
 
   return (
     <div>
-      <PageHeader title="Рейтинг" subtitle={period === 'weekly' ? 'Очки за текущую неделю' : 'Рейтинг за всё время'} />
+      <PageHeader title={tr('Рейтинг')} subtitle={period === 'weekly' ? tr('Очки за текущую неделю') : tr('Рейтинг за всё время')} />
       <div className="-mx-5 mb-3 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
         {GAMES.map((g) => (
           <button key={g.id} type="button" onClick={() => setGame(g.id)} aria-pressed={g.id === game}
             className={cx('flex-none rounded-full px-4 py-2 text-sm font-bold transition-all', g.id === game ? 'bg-accent-gradient text-on-accent' : 'glass text-muted')}>
-            {g.title}
+            {tr(g.title)}
           </button>
         ))}
       </div>
-      <Segmented size="sm" value={period} onChange={setPeriod} options={[{ value: 'all', label: 'Всё время' }, { value: 'weekly', label: 'Неделя' }]} />
+      <Segmented size="sm" value={period} onChange={setPeriod} options={[{ value: 'all', label: tr('Всё время') }, { value: 'weekly', label: tr('Неделя') }]} />
 
       <div className="mt-4">
         {error ? (
-          <EmptyState icon={<RefreshCw className="size-7" />} title="Не загрузилось" text={error} action={<Button block variant="secondary" onClick={() => void load()}>Повторить</Button>} />
+          <EmptyState icon={<RefreshCw className="size-7" />} title={tr('Не загрузилось')} text={error} action={<Button block variant="secondary" onClick={() => void load()}>{tr('Повторить')}</Button>} />
         ) : !data ? (
           <div className="space-y-2">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-16" />)}</div>
         ) : data.entries.length === 0 ? (
-          <EmptyState icon={<Trophy className="size-7" />} title="Таблица пока пуста" text="Рейтинг появится после первых сыгранных онлайн-партий. Станьте первым!" />
+          <EmptyState icon={<Trophy className="size-7" />} title={tr('Таблица пока пуста')} text={tr('Рейтинг появится после первых сыгранных онлайн-партий. Станьте первым!')} />
         ) : (
           <Glass className="divide-y divide-line overflow-hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             {data.entries.map((e, i) => (

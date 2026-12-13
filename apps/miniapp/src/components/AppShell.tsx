@@ -8,13 +8,14 @@ import { useMe, useSession } from '../state/session';
 import { Avatar } from './Avatar';
 import { Logo } from './Logo';
 import { cx } from './ui';
+import { tr } from '../i18n';
 
 const TABS = [
-  { to: '/', label: 'Главная', icon: House },
-  { to: '/games', label: 'Игры', icon: Gamepad2 },
-  { to: '/play', label: 'Играть', icon: Swords, center: true },
-  { to: '/leaderboard', label: 'Рейтинг', icon: Trophy },
-  { to: '/profile', label: 'Профиль', icon: User },
+  { to: '/', label: tr('Главная'), icon: House },
+  { to: '/games', label: tr('Игры'), icon: Gamepad2 },
+  { to: '/play', label: tr('Играть'), icon: Swords, center: true },
+  { to: '/leaderboard', label: tr('Рейтинг'), icon: Trophy },
+  { to: '/profile', label: tr('Профиль'), icon: User },
 ] as const;
 
 const ROOT_PATHS = new Set<string>(TABS.map((t) => t.to));
@@ -51,12 +52,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="ca-backdrop" />
       <header className="safe-top sticky top-0 z-30">
         <div className="mx-auto flex max-w-lg items-center justify-between px-5 pt-3 pb-2">
-          <NavLink to="/" aria-label="Главная">
+          <NavLink to="/" aria-label={tr('Главная')}>
             <Logo size="sm" />
           </NavLink>
           <NavLink to="/profile" className="glass flex items-center gap-2 rounded-full py-1 pr-3 pl-1" onClick={() => haptic.tap()}>
             <Avatar name={me.user.firstName} src={me.user.photoUrl} size={28} />
-            <span className="text-xs font-bold text-accent tabular-nums">Ур. {me.user.level}</span>
+            <span className="text-xs font-bold text-accent tabular-nums">{tr('Ур.')} {me.user.level}</span>
           </NavLink>
         </div>
       </header>
@@ -68,7 +69,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </main>
 
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40" aria-label="Основная навигация">
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40" aria-label={tr('Основная навигация')}>
         <div className="mx-auto mb-2 max-w-lg px-3">
           <div className="glass-strong flex items-end justify-around rounded-[28px] px-2 py-2">
             {TABS.map((t) => {

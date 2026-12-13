@@ -1,5 +1,6 @@
 import type { Card, Suit } from '@card-arena/game-engines';
 import type { Rank as UiRank } from '@card-arena/ui';
+import { tr } from '../i18n';
 
 const RANK: Record<number, UiRank> = { 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
 
@@ -23,7 +24,7 @@ export function sortHand(hand: Card[], trump: Suit): Card[] {
   return hand.slice().sort((a, b) => order.indexOf(a.suit) - order.indexOf(b.suit) || a.rank - b.rank);
 }
 
-export const SUIT_NAME: Record<Suit, string> = { spades: 'пики', hearts: 'черви', diamonds: 'бубны', clubs: 'трефы' };
+export const SUIT_NAME: Record<Suit, string> = { spades: tr('пики'), hearts: tr('черви'), diamonds: tr('бубны'), clubs: tr('трефы') };
 export const SUIT_SYMBOL: Record<Suit, string> = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
 
 /** Setup page of the play-vs-bots mode for each game. */

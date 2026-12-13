@@ -6,6 +6,7 @@ import { Button, Glass, PageHeader, SectionTitle, Segmented, Toggle } from '../c
 import { cx } from '../components/ui';
 import { api, errorText } from '../lib/api';
 import { haptic } from '../lib/telegram';
+import { tr } from '../i18n';
 
 const TIMERS = ['15', '30', '60'] as const;
 
@@ -42,7 +43,7 @@ export function CreateRoomPage() {
       const { code } = await api.createRoom({ game, variant, maxPlayers: players, turnSeconds: Number(timer) as 15 | 30 | 60, rules: rules() });
       navigate(`/room/${code}`, { replace: true });
     } catch (e) {
-      setErr(errorText(e, 'Не получилось создать комнату'));
+      setErr(errorText(e, tr('Не получилось создать комнату')));
       setBusy(false);
     }
   };
@@ -60,26 +61,26 @@ export function CreateRoomPage() {
 
   return (
     <div>
-      <PageHeader title="Новая комната" subtitle="Настройте стол и пригласите друзей" />
+      <PageHeader title={tr('Новая комната')} subtitle={tr('Настройте стол и пригласите друзей')} />
 
-      <SectionTitle>Игра</SectionTitle>
+      <SectionTitle>{tr('Игра')}</SectionTitle>
       <div className="grid grid-cols-4 gap-2">
         {GAMES.map((g) => (
           <button key={g.id} type="button" onClick={() => { haptic.tap(); pickGame(g.id); }}
             className={cx('rounded-2xl py-3 text-sm font-bold transition-all', g.id === game ? 'glass-strong text-accent outline-2 outline-solid outline-accent' : 'glass')} aria-pressed={g.id === game}>
-            {g.title}
+            {tr(g.title)}
           </button>
         ))}
       </div>
 
       {info.variants.length > 1 && (
         <>
-          <SectionTitle>Вариант</SectionTitle>
-          <Segmented value={variant} onChange={setVariant} options={info.variants.map((v) => ({ value: v.id, label: v.title }))} />
+          <SectionTitle>{tr('Вариант')}</SectionTitle>
+          <Segmented value={variant} onChange={setVariant} options={info.variants.map((v) => ({ value: v.id, label: tr(v.title) }))} />
         </>
       )}
 
-      <SectionTitle>Игроки</SectionTitle>
+      <SectionTitle>{tr('Игроки')}</SectionTitle>
       <div className="flex gap-2">
         {playerOptions.map((n) => (
           <button key={n} type="button" onClick={() => { haptic.tap(); setPlayers(n); }}
@@ -89,32 +90,32 @@ export function CreateRoomPage() {
         ))}
       </div>
 
-      <SectionTitle right={<Timer className="size-4 text-muted" />}>Время на ход, сек</SectionTitle>
+      <SectionTitle right={<Timer className="size-4 text-muted" />}>{tr('Время на ход, сек')}</SectionTitle>
       <Segmented value={timer} onChange={setTimer} options={TIMERS.map((t) => ({ value: t, label: t }))} />
 
-      {game !== 'kozel' && <SectionTitle>Правила</SectionTitle>}
+      {game !== 'kozel' && <SectionTitle>{tr('Правила')}</SectionTitle>}
       {game === 'durak' && (
         <Glass className="divide-y divide-line overflow-hidden">
-          <Toggle checked={firstBout6} onChange={setFirstBout6} label="Первый отбой — 6 карт" description="Иначе в первом отбое не больше 5 карт" />
-          <Toggle checked={neighbors} onChange={setNeighbors} label="Подкидывают только соседи" description="Иначе подкидывают все игроки" />
+          <Toggle checked={firstBout6} onChange={setFirstBout6} label={tr('Первый отбой — 6 карт')} description={tr('Иначе в первом отбое не больше 5 карт')} />
+          <Toggle checked={neighbors} onChange={setNeighbors} label={tr('Подкидывают только соседи')} description={tr('Иначе подкидывают все игроки')} />
         </Glass>
       )}
       {game === 'game108' && (
         <Glass className="overflow-hidden">
-          <Toggle checked={resetHalf} onChange={setResetHalf} label="Ровно 108 → половина" description="Иначе счёт обнуляется" />
+          <Toggle checked={resetHalf} onChange={setResetHalf} label={tr('Ровно 108 → половина')} description={tr('Иначе счёт обнуляется')} />
         </Glass>
       )}
       {game === 'thousand' && (
         <Glass className="divide-y divide-line overflow-hidden">
-          <Toggle checked={step10} onChange={setStep10} label="Шаг торговли 10" description="Иначе шаг 5" />
-          <Toggle checked={barrel} onChange={setBarrel} label="Бочка (880)" />
-          <Toggle checked={bolts} onChange={setBolts} label="Болты" description="Три болта — минус 120" />
-          <Toggle checked={dump} onChange={setDump} label="Самосвал 555" description="Ровно 555 → 0" />
+          <Toggle checked={step10} onChange={setStep10} label={tr('Шаг торговли 10')} description={tr('Иначе шаг 5')} />
+          <Toggle checked={barrel} onChange={setBarrel} label={tr('Бочка (880)')} />
+          <Toggle checked={bolts} onChange={setBolts} label={tr('Болты')} description={tr('Три болта — минус 120')} />
+          <Toggle checked={dump} onChange={setDump} label={tr('Самосвал 555')} description={tr('Ровно 555 → 0')} />
         </Glass>
       )}
 
-      <p className="mt-5 text-center text-xs text-muted">Комната приватная: вход по коду или ссылке-приглашению. Пустые места можно занять ботами (тогда без рейтинга).</p>
-      <Button className="mt-3" block loading={busy} icon={<Plus className="size-5" />} onClick={create}>Создать комнату</Button>
+      <p className="mt-5 text-center text-xs text-muted">{tr('Комната приватная: вход по коду или ссылке-приглашению. Пустые места можно занять ботами (тогда без рейтинга).')}</p>
+      <Button className="mt-3" block loading={busy} icon={<Plus className="size-5" />} onClick={create}>{tr('Создать комнату')}</Button>
       {err && <p className="mt-3 text-center text-sm font-bold text-danger">{err}</p>}
     </div>
   );

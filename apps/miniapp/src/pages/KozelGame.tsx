@@ -11,9 +11,10 @@ import { BOT_NAMES, ME, useLocalGame, type LocalGameSpec, type TableProps } from
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
 import { useMe } from '../state/session';
+import { tr } from '../i18n';
 
 const pen = (n: number | undefined) => (n ? `−${n}` : '0');
-const NAMES = ['Вы', BOT_NAMES[0]!, BOT_NAMES[1]!, BOT_NAMES[2]!];
+const NAMES = [tr('Вы'), BOT_NAMES[0]!, BOT_NAMES[1]!, BOT_NAMES[2]!];
 const SUIT_ORDER = ['spades', 'hearts', 'clubs', 'diamonds'] as const;
 
 function sortHand(hand: Card[], trump: Card['suit']): Card[] {
@@ -22,15 +23,15 @@ function sortHand(hand: Card[], trump: Card['suit']): Card[] {
 }
 
 export function errorText(e: unknown): string {
-  if (!(e instanceof kozel.KozelError)) return 'Так нельзя';
+  if (!(e instanceof kozel.KozelError)) return tr('Так нельзя');
   switch (e.code) {
-    case 'mixed_suits': return 'Ходить несколькими картами можно только одной масти';
-    case 'wrong_count': return 'Нужно положить столько же карт, сколько в ходе';
-    case 'does_not_beat': return 'Эти карты не бьют карты на столе';
-    case 'no_priority': return 'Право хода вне очереди у игрока, который ходит раньше';
-    case 'not_four_of_suit': return 'Вне очереди можно ходить только четырьмя картами одной масти';
-    case 'not_your_turn': return 'Сейчас не ваш ход';
-    default: return 'Так нельзя';
+    case 'mixed_suits': return tr('Ходить несколькими картами можно только одной масти');
+    case 'wrong_count': return tr('Нужно положить столько же карт, сколько в ходе');
+    case 'does_not_beat': return tr('Эти карты не бьют карты на столе');
+    case 'no_priority': return tr('Право хода вне очереди у игрока, который ходит раньше');
+    case 'not_four_of_suit': return tr('Вне очереди можно ходить только четырьмя картами одной масти');
+    case 'not_your_turn': return tr('Сейчас не ваш ход');
+    default: return tr('Так нельзя');
   }
 }
 
@@ -67,7 +68,7 @@ function PlaySet({ play, win, fourColor }: { play: kozel.KozelView['plays'][numb
         ))}
       </div>
       <span className={cx('text-[9px] font-bold uppercase', play.kind === 'discard' ? 'text-muted' : win ? 'text-accent' : 'text-ink')}>
-        {play.kind === 'lead' ? 'ход' : play.kind === 'beat' ? 'бьёт' : 'сброс'}
+        {play.kind === 'lead' ? tr('ход') : play.kind === 'beat' ? tr('бьёт') : tr('сброс')}
       </span>
     </motion.div>
   );
@@ -115,7 +116,7 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
   const pos = seatPositions(Array.from({ length: n }, (_, i) => i), ME);
   const myTeam = ME % 2;
   const [LEFT, TOP, RIGHT] = duel ? [-1, (ME + 1) % 2, -1] : [(ME + 1) % 4, (ME + 2) % 4, (ME + 3) % 4];
-  const us = duel ? 'вы' : 'мы';
+  const us = duel ? tr('вы') : tr('мы');
   const hand = sortHand(view.hand, view.trump);
   const [sel, setSel] = useState<Card[]>([]);
   useEffect(() => setSel([]), [view.plays.length, view.gameNo, view.leader]);
@@ -154,11 +155,11 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
 
   const status = (() => {
     if (view.phase !== 'playing') return '';
-    if (hold && view.lastRound) return `Карты забирает ${view.lastRound.winner === ME ? 'вы' : NAMES[view.lastRound.winner]}`;
-    if (leading) return view.canClaimFour ? 'Ваш ход' : 'Ваш ход: выберите карту или несколько карт одной масти';
-    if (answering) return `Побейте ${view.need === 1 ? 'карту' : `${view.need} карты`} или сбросьте столько же`;
-    if (view.canClaimFour) return 'У вас 4 карты одной масти — можно ходить вне очереди!';
-    return thinking !== null ? `${NAMES[thinking]} думает…` : '';
+    if (hold && view.lastRound) return tr('Карты забирает {0}', { 0: view.lastRound.winner === ME ? tr('вы') : NAMES[view.lastRound.winner] });
+    if (leading) return view.canClaimFour ? tr('Ваш ход') : tr('Ваш ход: выберите карту или несколько карт одной масти');
+    if (answering) return tr('Побейте {0} или сбросьте столько же', { 0: view.need === 1 ? tr('карту') : tr('{0} карты', { 0: view.need }) });
+    if (view.canClaimFour) return tr('У вас 4 карты одной масти — можно ходить вне очереди!');
+    return thinking !== null ? tr('{0} думает…', { 0: NAMES[thinking] }) : '';
   })();
 
   const seat = (s: number) => (
@@ -167,7 +168,7 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
       cards={view.counts[s]}
       active={(view.plays.length ? view.turn : view.leader) === s && view.phase === 'playing' && !hold}
       highlight={s === TOP && !duel ? 'partner' : null}
-      tag={s === TOP && !duel ? 'партнёр' : 'соперник'}
+      tag={s === TOP && !duel ? tr('партнёр') : tr('соперник')}
       tagTone={s === TOP && !duel ? 'accent' : 'muted'}
     />
   );
@@ -175,10 +176,10 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
   return (
     <div className="relative mx-auto flex h-dvh max-w-lg flex-col overflow-hidden px-3">
       <TableHeader
-        title={`Козёл · козырь ${SUIT_SYMBOL[view.trump]} ${SUIT_NAME[view.trump]}`}
+        title={tr('Козёл · козырь {0} {1}', { 0: SUIT_SYMBOL[view.trump], 1: SUIT_NAME[view.trump] })}
         exitTo={exitTo}
         right={
-          <span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums" title="Штрафы: наши и соперников">
+          <span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums" title={tr('Штрафы: наши и соперников')}>
             {pen(view.penalties[myTeam])} : {pen(view.penalties[1 - myTeam])}
           </span>
         }
@@ -211,7 +212,7 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
               </div>
             ) : null}
             <span className="text-[10px] font-bold text-muted tabular-nums">
-              {view.stockCount ? `${view.stockCount} в колоде` : 'колода пуста'}
+              {view.stockCount ? tr('{0} в колоде', { 0: view.stockCount }) : tr('колода пуста')}
             </span>
           </div>
         </div>
@@ -219,30 +220,30 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
       </div>
 
       <p className="text-center text-[11px] font-bold text-muted tabular-nums">
-        Очки: {us} {view.points[myTeam]} · {duel ? 'соперник' : 'они'} {view.points[1 - myTeam]}
-        {view.hiddenTrumpSuit && <span className="text-accent"> · новый козырь {SUIT_SYMBOL[view.hiddenTrumpSuit]}</span>}
+        {tr('Очки:')} {us} {view.points[myTeam]} · {duel ? tr('соперник') : tr('они')} {view.points[1 - myTeam]}
+        {view.hiddenTrumpSuit && <span className="text-accent"> {tr('· новый козырь')} {SUIT_SYMBOL[view.hiddenTrumpSuit]}</span>}
       </p>
       <div className="mt-1 flex flex-col items-center gap-2">
         <StatusLine error={game.error} text={status} />
         <div className="flex min-h-11 flex-wrap justify-center gap-2">
           {leading && (
             <Button className="h-11" icon={<Swords className="size-4" />} disabled={!canLead} onClick={() => game.act({ type: 'lead', cards: sel })}>
-              Ходить{sel.length > 1 ? ` (${sel.length})` : ''}
+              {tr('Ходить')}{sel.length > 1 ? ` (${sel.length})` : ''}
             </Button>
           )}
           {answering && (
             <>
               <Button className="h-11" icon={<Shield className="size-4" />} disabled={!canBeat} onClick={() => game.act({ type: 'beat', cards: sel })}>
-                Бить
+                {tr('Бить')}
               </Button>
               <Button variant="secondary" className="h-11" disabled={sel.length !== view.need} onClick={() => game.act({ type: 'discard', cards: sel })}>
-                Сбросить
+                {tr('Сбросить')}
               </Button>
             </>
           )}
           {view.canClaimFour && !hold && (
             <Button className="h-11" icon={<Zap className="size-4" />} onClick={() => game.act({ type: 'lead', cards: view.hand })}>
-              4 масти — вне очереди
+              {tr('4 масти — вне очереди')}
             </Button>
           )}
         </div>
@@ -261,36 +262,36 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
         icon={won ? <Trophy className="size-7" /> : <ArrowRight className="size-7" />}
         title={
           matchOver
-            ? won ? 'Партия выиграна!' : 'Партия проиграна'
-            : view.result?.winner === null ? 'Ничья — 60 : 60' : won ? (duel ? 'Вы выиграли игру!' : 'Победа вашей команды!') : duel ? 'Игру выиграл соперник' : 'Победа соперников'
+            ? won ? tr('Партия выиграна!') : tr('Партия проиграна')
+            : view.result?.winner === null ? tr('Ничья — 60 : 60') : won ? (duel ? tr('Вы выиграли игру!') : tr('Победа вашей команды!')) : duel ? tr('Игру выиграл соперник') : tr('Победа соперников')
         }
-        subtitle={`Очки: ${us} ${view.result?.points[myTeam]} · ${duel ? 'соперник' : 'они'} ${view.result?.points[1 - myTeam]}`}
+        subtitle={tr('Очки: {0} {1} · {2} {3}', { 0: us, 1: view.result?.points[myTeam], 2: duel ? tr('соперник') : tr('они'), 3: view.result?.points[1 - myTeam] })}
         primary={
           matchOver
-            ? { label: 'Новая партия', onClick: game.restart, icon: <ArrowRight className="size-4" /> }
-            : { label: online ? `Готов${online.nextVotes.includes(ME) ? ' ✓' : ''}` : 'Следующая игра', onClick: game.nextDeal, icon: <ArrowRight className="size-4" /> }
+            ? { label: tr('Новая партия'), onClick: game.restart, icon: <ArrowRight className="size-4" /> }
+            : { label: online ? tr('Готов{0}', { 0: online.nextVotes.includes(ME) ? ' ✓' : '' }) : tr('Следующая игра'), onClick: game.nextDeal, icon: <ArrowRight className="size-4" /> }
         }
-        secondary={online ? undefined : { label: 'Меню', onClick: () => navigate(exitTo) }}
+        secondary={online ? undefined : { label: tr('Меню'), onClick: () => navigate(exitTo) }}
       >
         <div className="mt-4 space-y-1 text-sm">
           {view.result && (view.result.penalty[0] > 0 || view.result.penalty[1] > 0) && (
             <div className="flex justify-between rounded-xl bg-danger/10 px-3 py-1.5 tabular-nums">
-              <span className="text-muted">Штраф за игру</span>
+              <span className="text-muted">{tr('Штраф за игру')}</span>
               <span className="font-bold text-danger">
-                {view.result.penalty[myTeam] ? `${duel ? 'вам' : 'нам'} −${view.result.penalty[myTeam]}` : `${duel ? 'сопернику' : 'им'} −${view.result.penalty[1 - myTeam]}`}
+                {view.result.penalty[myTeam] ? `${duel ? tr('вам') : tr('нам')} −${view.result.penalty[myTeam]}` : `${duel ? tr('сопернику') : tr('им')} −${view.result.penalty[1 - myTeam]}`}
               </span>
             </div>
           )}
           <div className="flex justify-between rounded-xl bg-surface px-3 py-1.5 tabular-nums">
-            <span className="text-muted">Штрафы (до −12)</span>
-            <span className="font-bold">{duel ? 'Вы' : 'Мы'} {pen(view.penalties[myTeam])} : {pen(view.penalties[1 - myTeam])} {duel ? 'Соперник' : 'Они'}</span>
+            <span className="text-muted">{tr('Штрафы (до −12)')}</span>
+            <span className="font-bold">{duel ? tr('Вы') : tr('Мы')} {pen(view.penalties[myTeam])} : {pen(view.penalties[1 - myTeam])} {duel ? tr('Соперник') : tr('Они')}</span>
           </div>
           <div className="flex justify-between rounded-xl bg-surface px-3 py-1.5 tabular-nums">
-            <span className="text-muted">Выиграно игр</span>
-            <span className="font-bold">{view.series.wins[myTeam]} : {view.series.wins[1 - myTeam]}{view.series.draws ? ` · ничьих ${view.series.draws}` : ''}</span>
+            <span className="text-muted">{tr('Выиграно игр')}</span>
+            <span className="font-bold">{view.series.wins[myTeam]} : {view.series.wins[1 - myTeam]}{view.series.draws ? tr(' · ничьих {0}', { 0: view.series.draws }) : ''}</span>
           </div>
           {view.result && !matchOver && (
-            <p className="text-xs text-muted">Следующую игру начинает {view.result.lastTaker === ME ? 'вы' : NAMES[view.result.lastTaker]} — забравший последние карты.</p>
+            <p className="text-xs text-muted">{tr('Следующую игру начинает')} {view.result.lastTaker === ME ? tr('вы') : NAMES[view.result.lastTaker]} {tr('— забравший последние карты.')}</p>
           )}
           {online && !matchOver && <NextHint online={online} />}
         </div>

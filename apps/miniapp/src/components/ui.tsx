@@ -3,6 +3,7 @@ import { Loader2, Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
+import { tr } from '../i18n';
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ');
@@ -152,7 +153,7 @@ export function EmptyState({ icon, title, text, action }: { icon: ReactNode; tit
 export function PhaseNotice({ phase, children }: { phase: number; children: ReactNode }) {
   return (
     <div className="flex items-start gap-3 rounded-2xl border border-dashed border-line-strong bg-accent/5 px-4 py-3 text-sm text-muted">
-      <Badge>Фаза {phase}</Badge>
+      <Badge>{tr('Фаза')} {phase}</Badge>
       <p className="leading-snug">{children}</p>
     </div>
   );

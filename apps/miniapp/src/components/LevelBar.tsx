@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import { levelProgress } from '@card-arena/shared-types';
+import { tr } from '../i18n';
 
 export function LevelBar({ xp, compact }: { xp: number; compact?: boolean }) {
   const p = levelProgress(xp);
@@ -7,7 +8,7 @@ export function LevelBar({ xp, compact }: { xp: number; compact?: boolean }) {
     <div className="w-full">
       {!compact && (
         <div className="mb-1.5 flex justify-between text-xs font-semibold">
-          <span className="text-accent">Уровень {p.level}</span>
+          <span className="text-accent">{tr('Уровень')} {p.level}</span>
           <span className="text-muted tabular-nums">{p.needed ? `${p.current} / ${p.needed} XP` : 'MAX'}</span>
         </div>
       )}
