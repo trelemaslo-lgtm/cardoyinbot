@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createRng, kozelBotClaim, ONLINE_GAMES, type OnlineGame } from '@card-arena/game-engines';
 import type { ChatMessage, ClientMsg, GameType, LastAct, PlayerResult, RoomInfo, RoomSeat, ServerMsg } from '@card-arena/shared-types';
-import { cleanChatText, EMOTES } from '@card-arena/shared-types';
+import { checkVoice, cleanChatText, EMOTES } from '@card-arena/shared-types';
 import type { Env } from './env';
 import { rpc } from './supabase';
 
@@ -57,6 +57,10 @@ interface Stored extends RoomInit {
   /** Last table chat lines (kept for reconnects and late joiners). */
   chat?: ChatMessage[];
   chatSeq?: number;
+  /** Ids of voice messages whose audio is kept in storage under `voice:<id>` (oldest first). */
+  voiceIds?: number[];
+  /** Lobby seat swap requests, by user id. */
+  swaps?: { from: string; to: string; at: number }[];
 }
 
 interface Attachment {
@@ -71,6 +75,10 @@ const MAX_TIMEOUTS = 3;
 const IDLE_CLEANUP_MS = 30 * 60_000;
 const MSG_BUDGET = 30; // messages per 10 s per connection
 const CHAT_KEEP = 50;
+const SWAP_TTL_MS = 60_000;
+const VOICE_KEEP = 20;
+const MAX_RAW = 4096;
+const MAX_RAW_VOICE = 170_000;
 const CHAT_GAP_MS = 1000; // at most one chat line per second per player
 const CHAT_BURST = 6; // ...and 6 per 20 s
 
@@ -175,7 +183,10 @@ export class GameRoom extends DurableObject<Env> {
     if (!r) return;
     const att = ws.deserializeAttachment() as Attachment | null;
     if (!att) return;
-    if (typeof raw !== 'string' || raw.length > 4096) return this.send(ws, { t: 'error', code: 'bad_message', message: 'Слишком длинное сообщение' });
+    // Only voice messages may be large (they carry the audio).
+    if (typeof raw !== 'string' || raw.length > (raw.startsWith('{"t":"voice"') ? MAX_RAW_VOICE : MAX_RAW)) {
+      return this.send(ws, { t: 'error', code: 'bad_message', message: 'Слишком длинное сообщение' });
+    }
     const b = this.budget.get(ws) ?? { n: 0, at: Date.now() };
     if (Date.now() - b.at > 10_000) Object.assign(b, { n: 0, at: Date.now() });
     if (++b.n > MSG_BUDGET) return this.send(ws, { t: 'error', code: 'rate_limited', message: 'Слишком много действий' });
@@ -236,6 +247,40 @@ export class GameRoom extends DurableObject<Env> {
         if (s?.kind === 'bot') r.seats[msg.seat] = emptySeat();
         return this.afterChange(true);
       }
+      case 'seat': {
+        if (r.status !== 'lobby') return fail('not_lobby', 'Места меняют до начала игры');
+        const to = msg.to;
+        if (!Number.isInteger(to) || to < 0 || to >= r.seats.length || to === seat) return;
+        const target = r.seats[to]!;
+        if (target.kind === 'human') {
+          const swaps = this.liveSwaps().filter((x) => x.from !== att.userId);
+          swaps.push({ from: att.userId, to: target.userId!, at: Date.now() });
+          r.swaps = swaps;
+          return this.afterChange(true);
+        }
+        // Empty seat: move there; bot seat: the bot takes our old seat.
+        const mine = r.seats[seat]!;
+        r.seats[seat] = target.kind === 'bot' ? target : emptySeat();
+        r.seats[to] = mine;
+        r.swaps = this.liveSwaps().filter((x) => x.from !== att.userId && x.to !== att.userId);
+        return this.afterChange(true);
+      }
+      case 'swapAnswer': {
+        if (r.status !== 'lobby') return;
+        const from = r.seats[msg.from];
+        const req = from?.userId ? this.liveSwaps().find((x) => x.from === from.userId && x.to === att.userId) : undefined;
+        if (!req) return fail('no_request', 'Запрос уже не действует');
+        if (msg.accept) {
+          const a = r.seats[msg.from]!;
+          r.seats[msg.from] = r.seats[seat]!;
+          r.seats[seat] = a;
+          const moved = new Set([req.from, req.to]);
+          r.swaps = this.liveSwaps().filter((x) => !moved.has(x.from) && !moved.has(x.to));
+        } else {
+          r.swaps = this.liveSwaps().filter((x) => x !== req);
+        }
+        return this.afterChange(true);
+      }
       case 'leave': {
         if (r.status === 'playing') {
           r.seats[seat]!.auto = true; // the server finishes the game for them; counted as abandoned
@@ -273,18 +318,29 @@ export class GameRoom extends DurableObject<Env> {
       case 'chat': {
         const text = cleanChatText(msg.text);
         if (!text) return fail('bad_message', 'Пустое сообщение');
-        const now = Date.now();
-        const times = (this.chatRate.get(att.userId) ?? []).filter((t) => now - t < 20_000);
-        if ((times.length && now - times[times.length - 1]! < CHAT_GAP_MS) || times.length >= CHAT_BURST) {
-          return fail('chat_rate', 'Слишком часто, подождите немного');
-        }
-        times.push(now);
-        this.chatRate.set(att.userId, times);
-        r.chatSeq = (r.chatSeq ?? 0) + 1;
-        const line: ChatMessage = { id: r.chatSeq, seat, name: r.seats[seat]!.name, text, at: now };
-        r.chat = [...(r.chat ?? []), line].slice(-CHAT_KEEP);
-        await this.save();
-        this.broadcast({ t: 'chat', message: line });
+        if (!this.chatAllowed(att.userId)) return fail('chat_rate', 'Слишком часто, подождите немного');
+        await this.addChatLine(seat, text);
+        return;
+      }
+      case 'voice': {
+        const v = checkVoice(msg.mime, msg.data, msg.ms);
+        if (!v) return fail('voice_bad', 'Не удалось отправить голосовое сообщение');
+        if (!this.chatAllowed(att.userId)) return fail('chat_rate', 'Слишком часто, подождите немного');
+        const line = await this.addChatLine(seat, '', { ms: v.ms }, async (id) => {
+          await this.ctx.storage.put(`voice:${id}`, { mime: v.mime, data: v.data });
+          const ids = [...(r.voiceIds ?? []), id];
+          const drop = ids.splice(0, Math.max(0, ids.length - VOICE_KEEP));
+          r.voiceIds = ids;
+          if (drop.length) await this.ctx.storage.delete(drop.map((x) => `voice:${x}`));
+        });
+        this.broadcast({ t: 'voiceData', id: line.id, mime: v.mime, data: v.data });
+        return;
+      }
+      case 'voiceGet': {
+        if (!Number.isInteger(msg.id)) return;
+        const v = await this.ctx.storage.get<{ mime: string; data: string }>(`voice:${msg.id}`);
+        if (!v) return fail('voice_gone', 'Голосовое сообщение уже недоступно');
+        this.send(ws, { t: 'voiceData', id: msg.id, mime: v.mime, data: v.data });
         return;
       }
       default:
@@ -504,6 +560,35 @@ export class GameRoom extends DurableObject<Env> {
     return this.ctx.getWebSockets(userId).some((w) => w !== except && w.readyState === WebSocket.OPEN);
   }
 
+  /** Chat flood control shared by text and voice: one line per second and a few per 20 s per player. */
+  private chatAllowed(userId: string): boolean {
+    const now = Date.now();
+    const times = (this.chatRate.get(userId) ?? []).filter((t) => now - t < 20_000);
+    if ((times.length && now - times[times.length - 1]! < CHAT_GAP_MS) || times.length >= CHAT_BURST) return false;
+    times.push(now);
+    this.chatRate.set(userId, times);
+    return true;
+  }
+
+  private async addChatLine(seat: number, text: string, voice?: { ms: number }, store?: (id: number) => Promise<void>) {
+    const r = this.room!;
+    r.chatSeq = (r.chatSeq ?? 0) + 1;
+    const line: ChatMessage = { id: r.chatSeq, seat, name: r.seats[seat]!.name, text, at: Date.now(), ...(voice ? { voice } : {}) };
+    if (store) await store(line.id);
+    r.chat = [...(r.chat ?? []), line].slice(-CHAT_KEEP);
+    await this.save();
+    this.broadcast({ t: 'chat', message: line });
+    return line;
+  }
+
+  /** Swap requests that are recent and whose two players are both still seated. */
+  private liveSwaps() {
+    const r = this.room!;
+    const now = Date.now();
+    const seated = new Set(r.seats.filter((s) => s.kind === 'human').map((s) => s.userId));
+    return (r.swaps ?? []).filter((x) => now - x.at < SWAP_TTL_MS && seated.has(x.from) && seated.has(x.to));
+  }
+
   private info(): RoomInfo {
     const r = this.room!;
     const seats: RoomSeat[] = r.seats.map((s, seat) => ({
@@ -514,6 +599,9 @@ export class GameRoom extends DurableObject<Env> {
       code: r.code, game: r.game, variant: r.variant, rules: r.rules, maxPlayers: r.maxPlayers, turnSeconds: r.turnSeconds,
       visibility: r.visibility, hostId: r.hostId, status: r.status, seats, createdAt: r.createdAt,
       rated: r.status === 'lobby' ? seats.every((s) => s.kind !== 'bot') : r.rated, matchNo: r.matchNo,
+      swaps: r.status === 'lobby'
+        ? this.liveSwaps().map((x) => ({ from: r.seats.findIndex((s) => s.userId === x.from), to: r.seats.findIndex((s) => s.userId === x.to) }))
+        : [],
     };
   }
 

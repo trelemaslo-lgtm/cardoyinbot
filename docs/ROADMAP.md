@@ -59,6 +59,11 @@ Each phase ends with a working, tested project.
 - ✅ Weekly leaderboard points (3 for a win, 1 for a draw)
 - ✅ Table chat in every online room (lobby and game): plain text up to 200 characters, control/bidi characters
   stripped (`cleanChatText`), 1 line per second and 6 per 20 s per player, last 50 lines kept for reconnects
+- ✅ Voice messages in table chat: up to 15 s, ≤120 KB, audio MIME allow-list checked on the server
+  (`checkVoice`), shares the text rate limit; the last 20 clips are kept in Durable Object storage and
+  fetched on demand (`voiceGet`). Never autoplayed. Needs testing on real iOS/Android Telegram clients
+- ✅ Lobby seat changes: sit in an empty or bot seat at once; swap with another player only if they accept
+  (request expires after 60 s). In 4-player Козёл the lobby groups seats into Team A and Team B
 - ✅ Cosmetics earned by level, enforced in SQL (`check_cosmetic`, migration `0005_cosmetics.sql`):
   10 card backs and 7 table cloths
 - ✅ Score sheet at the end of a match (Козёл, 108, Тысяча): every game/round/deal and the totals; the

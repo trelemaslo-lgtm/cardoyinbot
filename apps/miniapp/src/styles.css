@@ -159,6 +159,9 @@ a {
 @utility safe-top {
   padding-top: calc(env(safe-area-inset-top) + var(--tg-safe-top, 0px));
 }
+@utility ca-chat-top {
+  top: calc(env(safe-area-inset-top) + var(--tg-safe-top, 0px) + 8px);
+}
 @utility safe-bottom {
   padding-bottom: calc(env(safe-area-inset-bottom) + var(--tg-safe-bottom, 0px));
 }

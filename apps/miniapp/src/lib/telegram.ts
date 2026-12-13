@@ -76,8 +76,9 @@ function applySafeArea() {
   const sa = tg?.safeAreaInset;
   const csa = tg?.contentSafeAreaInset;
   // Telegram's own insets (fullscreen mode, Bot API 8.0+) are added on top of CSS env() insets.
-  root.setProperty('--tg-safe-top', `${(sa?.top ?? 0) + (csa?.top ?? 0)}px`);
-  root.setProperty('--tg-safe-bottom', `${(sa?.bottom ?? 0) + (csa?.bottom ?? 0)}px`);
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  root.setProperty('--tg-safe-top', `${n(sa?.top) + n(csa?.top)}px`);
+  root.setProperty('--tg-safe-bottom', `${n(sa?.bottom) + n(csa?.bottom)}px`);
 }
 
 export function setChromeColors(bg: string) {

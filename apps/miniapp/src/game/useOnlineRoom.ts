@@ -40,6 +40,8 @@ export function useOnlineRoom(code: string) {
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [unread, setUnread] = useState(0);
   const [chatError, setChatError] = useState<string | null>(null);
+  /** Audio of voice messages by chat line id (base64). */
+  const [voices, setVoices] = useState<Record<number, { mime: string; data: string }>>({});
   const chatOpenRef = useRef(false);
   const youRef = useRef<number | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -111,7 +113,7 @@ export function useOnlineRoom(code: string) {
             setResults(m.results);
             break;
           case 'error':
-            if (m.code === 'chat_rate' || (m.code === 'bad_message' && m.message === 'Пустое сообщение')) {
+            if (m.code === 'chat_rate' || m.code.startsWith('voice_') || (m.code === 'bad_message' && m.message === 'Пустое сообщение')) {
               setChatError(tr(m.message));
             } else if (FATAL.has(m.code)) {
               setFatal(tr(m.message));
@@ -126,6 +128,9 @@ export function useOnlineRoom(code: string) {
             break;
           case 'chatHistory':
             setChat(m.messages);
+            break;
+          case 'voiceData':
+            setVoices((cur) => ({ ...cur, [m.id]: { mime: m.mime, data: m.data } }));
             break;
           case 'chat': {
             const line = m.message;
@@ -202,7 +207,7 @@ export function useOnlineRoom(code: string) {
 
   return {
     room, you, frame, results, error, clearError: () => setError(null), fatal, conn, problem, retryNow: () => retryNowRef.current(), emotes, send,
-    chat, unread, chatError, setChatOpen,
+    chat, unread, chatError, setChatOpen, voices, setChatError,
   };
 }
 

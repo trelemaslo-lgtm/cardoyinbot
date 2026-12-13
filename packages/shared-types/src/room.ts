@@ -33,6 +33,8 @@ export interface RoomInfo {
   /** Rated = only humans at the table. */
   rated: boolean;
   matchNo: number;
+  /** Lobby: pending requests to swap seats between two players (seat numbers). */
+  swaps: { from: number; to: number }[];
 }
 
 export interface PlayerResult {
@@ -67,6 +69,14 @@ export type ClientMsg =
   | { t: 'rematch' }
   | { t: 'emote'; e: string }
   | { t: 'chat'; text: string }
+  /** Voice message: base64 audio recorded in the Mini App (see VOICE_* limits). */
+  | { t: 'voice'; mime: string; data: string; ms: number }
+  /** Ask for the audio of an earlier voice message (after a reconnect). */
+  | { t: 'voiceGet'; id: number }
+  /** Lobby: sit on another seat. Empty or bot seat: moves at once; a player's seat: asks them to swap. */
+  | { t: 'seat'; to: number }
+  /** Lobby: answer a swap request from the player on seat `from`. */
+  | { t: 'swapAnswer'; from: number; accept: boolean }
   | { t: 'ping' };
 
 export type ServerMsg =
@@ -88,6 +98,7 @@ export type ServerMsg =
   | { t: 'emote'; seat: number; e: string }
   | { t: 'chat'; message: ChatMessage }
   | { t: 'chatHistory'; messages: ChatMessage[] }
+  | { t: 'voiceData'; id: number; mime: string; data: string }
   | { t: 'pong' };
 
 /** A table chat line. Text is plain (rendered as text, never as HTML). */
@@ -97,6 +108,21 @@ export interface ChatMessage {
   name: string;
   text: string;
   at: number;
+  /** Set for a voice message (the audio itself travels separately as `voiceData`). */
+  voice?: { ms: number };
+}
+
+export const VOICE_MAX_MS = 15_000;
+/** Decoded audio size cap (15 s at ~32 kbit/s is about 60 KB). */
+export const VOICE_MAX_BYTES = 120_000;
+
+/** Validates an untrusted voice message; returns the cleaned fields or null. */
+export function checkVoice(mime: unknown, data: unknown, ms: unknown): { mime: string; data: string; ms: number } | null {
+  if (typeof mime !== 'string' || typeof data !== 'string' || typeof ms !== 'number') return null;
+  if (mime.length > 64 || !/^audio\/(webm|ogg|mp4|mpeg|aac|x-m4a)(;\s*codecs="?[\w.,-]+"?)?$/i.test(mime)) return null;
+  if (!Number.isFinite(ms) || ms < 300 || ms > VOICE_MAX_MS + 1000) return null;
+  if (data.length < 100 || data.length > Math.ceil((VOICE_MAX_BYTES * 4) / 3) + 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return null;
+  return { mime, data, ms: Math.round(ms) };
 }
 
 export const CHAT_MAX_LENGTH = 200;

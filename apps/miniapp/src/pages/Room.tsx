@@ -2,7 +2,7 @@ import type { durak, g108, kozel, thousand } from '@card-arena/game-engines';
 import { durak as D, g108 as G, kozel as K, thousand as T } from '@card-arena/game-engines';
 import { EMOTES, GAMES, type FriendEntry, type PlayerResult, type RoomInfo } from '@card-arena/shared-types';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bot, Check, Copy, Crown, Loader2, LogOut, Plus, RotateCcw, Send, Smile, Trophy, UserPlus, Users, WifiOff, X } from 'lucide-react';
+import { ArrowLeftRight, Bot, Check, Copy, Crown, Loader2, LogOut, Plus, RotateCcw, Send, Smile, Trophy, UserPlus, Users, WifiOff, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
@@ -101,7 +101,7 @@ function Room({ code }: { code: string }) {
         <Chat
           r={r}
           you={you}
-          className={room.status === 'lobby' ? 'right-4 bottom-[calc(env(safe-area-inset-bottom)+20px)] size-12!' : 'right-2 bottom-[calc(env(safe-area-inset-bottom)+219px)]'}
+          className={room.status === 'lobby' ? 'ca-chat-top right-4 size-10!' : 'right-2 bottom-[calc(env(safe-area-inset-bottom)+219px)]'}
           toastClassName={room.status === 'lobby' ? 'bottom-[calc(env(safe-area-inset-bottom)+80px)]' : undefined}
         />
       )}
@@ -132,6 +132,63 @@ function Lobby({ r, room, you, onLeave }: { r: OnlineRoom; room: RoomInfo; you: 
   const waited = Math.floor((now - since) / 1000);
   const canBots = mm ? waited >= 20 : isHost;
 
+  const outgoing = new Set(room.swaps.filter((x) => x.from === you).map((x) => x.to));
+  const incoming = room.swaps.filter((x) => x.to === you);
+  const teamGroups =
+    room.game === 'kozel' && room.maxPlayers === 4
+      ? [0, 1].map((t) => ({ label: tr('Команда {0}', { 0: t === 0 ? 'A' : 'B' }), mine: you % 2 === t, seats: room.seats.filter((s) => s.seat % 2 === t) }))
+      : null;
+
+  const seatRow = (s: RoomInfo['seats'][number]) => (
+    <Glass key={s.seat} className={cx('flex items-center gap-3 px-4 py-2.5', s.seat === you && 'ring-1 ring-accent/60')}>
+      {s.kind === 'empty' ? (
+        <span className="grid size-10 place-items-center rounded-full border-2 border-dashed border-line text-muted">
+          <Plus className="size-4" />
+        </span>
+      ) : s.kind === 'bot' ? (
+        <span className="grid size-10 place-items-center rounded-full bg-surface-strong text-accent">
+          <Bot className="size-5" />
+        </span>
+      ) : (
+        <Avatar name={s.name} src={s.photoUrl} size={40} />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-1 truncate font-bold">
+          {s.kind === 'empty' ? <span className="text-muted">{tr('Свободно')}</span> : s.seat === you ? tr('{0} (вы)', { 0: s.name }) : s.name}
+          {s.userId && s.userId === room.hostId && <Crown className="size-3.5 text-accent" />}
+        </p>
+        {s.kind === 'human' && (
+          <p className="text-xs text-muted tabular-nums">
+            {tr('Ур.')} {s.level ?? 1} {tr('· рейтинг')} {s.rating ?? 1000}
+            {!s.connected && tr(' · не в сети')}
+          </p>
+        )}
+        {s.kind === 'bot' && <p className="text-xs text-muted">{tr('Бот · игра без рейтинга')}</p>}
+        {room.game === 'kozel' && !teamGroups && <p className="text-[11px] font-bold text-accent">{tr('Команда')} {s.seat % 2 === 0 ? 'A' : 'B'}</p>}
+      </div>
+      {s.seat !== you && (
+        s.kind === 'human' ? (
+          outgoing.has(s.seat) ? (
+            <span className="text-[11px] font-bold text-muted">{tr('Запрос отправлен')}</span>
+          ) : (
+            <button type="button" onClick={() => { haptic.tap(); r.send({ t: 'seat', to: s.seat }); }} className="flex items-center gap-1 rounded-xl bg-surface-strong px-2.5 py-1.5 text-xs font-bold text-accent">
+              <ArrowLeftRight className="size-3.5" /> {tr('Поменяться')}
+            </button>
+          )
+        ) : (
+          <button type="button" onClick={() => { haptic.tap(); r.send({ t: 'seat', to: s.seat }); }} className="flex items-center gap-1 rounded-xl bg-surface-strong px-2.5 py-1.5 text-xs font-bold text-accent">
+            <ArrowLeftRight className="size-3.5" /> {tr('Сесть сюда')}
+          </button>
+        )
+      )}
+      {s.kind === 'bot' && isHost && !mm && (
+        <button type="button" aria-label={tr('Убрать бота')} onClick={() => r.send({ t: 'removeBot', seat: s.seat })} className="grid size-9 place-items-center rounded-xl text-muted">
+          <X className="size-4" />
+        </button>
+      )}
+    </Glass>
+  );
+
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(room.code);
@@ -145,7 +202,7 @@ function Lobby({ r, room, you, onLeave }: { r: OnlineRoom; room: RoomInfo; you: 
 
   return (
     <div className="safe-top mx-auto flex min-h-dvh max-w-lg flex-col px-4 pb-8">
-      <div className="flex items-center justify-between pt-3">
+      <div className="flex items-center justify-between pt-3 pr-12">
         <button type="button" onClick={onLeave} className="flex items-center gap-1 rounded-full px-2 py-1 text-sm font-bold text-muted">
           <LogOut className="size-4" /> {tr('Выйти')}
         </button>
@@ -184,42 +241,27 @@ function Lobby({ r, room, you, onLeave }: { r: OnlineRoom; room: RoomInfo; you: 
       </Glass>
 
       <p className="mt-5 mb-2 text-sm font-bold text-muted">{tr('Игроки')}</p>
-      <div className="space-y-2">
-        {room.seats.map((s) => (
-          <Glass key={s.seat} className="flex items-center gap-3 px-4 py-2.5">
-            {s.kind === 'empty' ? (
-              <span className="grid size-10 place-items-center rounded-full border-2 border-dashed border-line text-muted">
-                <Plus className="size-4" />
-              </span>
-            ) : s.kind === 'bot' ? (
-              <span className="grid size-10 place-items-center rounded-full bg-surface-strong text-accent">
-                <Bot className="size-5" />
-              </span>
-            ) : (
-              <Avatar name={s.name} src={s.photoUrl} size={40} />
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-1 truncate font-bold">
-                {s.kind === 'empty' ? <span className="text-muted">{tr('Свободно')}</span> : s.seat === you ? tr('{0} (вы)', { 0: s.name }) : s.name}
-                {s.userId && s.userId === room.hostId && <Crown className="size-3.5 text-accent" />}
-              </p>
-              {s.kind === 'human' && (
-                <p className="text-xs text-muted tabular-nums">
-                  {tr('Ур.')} {s.level ?? 1} {tr('· рейтинг')} {s.rating ?? 1000}
-                  {!s.connected && tr(' · не в сети')}
-                </p>
-              )}
-              {s.kind === 'bot' && <p className="text-xs text-muted">{tr('Бот · игра без рейтинга')}</p>}
-              {room.game === 'kozel' && <p className="text-[11px] font-bold text-accent">{tr('Команда')} {s.seat % 2 === 0 ? 'A' : 'B'}</p>}
-            </div>
-            {s.kind === 'bot' && isHost && !mm && (
-              <button type="button" aria-label={tr('Убрать бота')} onClick={() => r.send({ t: 'removeBot', seat: s.seat })} className="grid size-9 place-items-center rounded-xl text-muted">
-                <X className="size-4" />
-              </button>
-            )}
-          </Glass>
-        ))}
-      </div>
+      {incoming.map((x) => (
+        <Glass key={`in-${x.from}`} strong className="mb-2 flex items-center gap-2 px-4 py-3">
+          <ArrowLeftRight className="size-5 shrink-0 text-accent" />
+          <p className="min-w-0 flex-1 text-sm font-bold">{tr('{0} хочет поменяться с вами местами', { 0: room.seats[x.from]?.name ?? '' })}</p>
+          <Button className="h-9 px-3" onClick={() => r.send({ t: 'swapAnswer', from: x.from, accept: true })}>{tr('Да')}</Button>
+          <Button variant="secondary" className="h-9 px-3" onClick={() => r.send({ t: 'swapAnswer', from: x.from, accept: false })}>{tr('Нет')}</Button>
+        </Glass>
+      ))}
+      {teamGroups ? (
+        teamGroups.map((g) => (
+          <div key={g.label} className="mb-3">
+            <p className={cx('mb-1.5 px-1 text-xs font-extrabold tracking-wider uppercase', g.mine ? 'text-accent' : 'text-muted')}>
+              {g.label}{g.mine ? tr(' · ваша команда') : ''}
+            </p>
+            <div className="space-y-2">{g.seats.map(seatRow)}</div>
+          </div>
+        ))
+      ) : (
+        <div className="space-y-2">{room.seats.map(seatRow)}</div>
+      )}
+      <p className="mt-1 text-center text-xs text-muted">{tr('Нажмите «Сесть сюда» или «Поменяться», чтобы сменить место')}</p>
 
       {r.error && <p className="mt-3 text-center text-sm font-bold text-danger">{tr(r.error.message)}</p>}
 
