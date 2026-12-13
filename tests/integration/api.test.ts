@@ -142,9 +142,9 @@ describe('API worker', () => {
   });
 
   it('health reports configuration without leaking values', async () => {
-    const res = await createApp().request('/v1/health', {}, { ...env, SESSION_SECRET: 'short' });
+    const res = await createApp().request('/v1/health', {}, { ...env, SESSION_SECRET: 'tiny-secret-xyz' });
     expect(res.status).toBe(503);
-    expect(await res.text()).not.toContain('short');
+    expect(await res.text()).not.toContain('tiny-secret-xyz');
   });
 
   it('health flags a malformed SUPABASE_URL by name only', async () => {
