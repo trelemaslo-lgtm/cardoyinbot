@@ -58,6 +58,8 @@ export interface G108State {
   phase: 'playing' | 'roundOver' | 'finished';
   lastEvent: { seat: number; kind: 'drew' | 'skip' | 'suit'; n?: number; suit?: Suit } | null;
   lastRound: G108RoundResult | null;
+  /** Every finished round: points added and the running total of each player. */
+  log?: { added: number[]; total: number[] }[];
   winner: number | null;
 }
 
@@ -133,6 +135,7 @@ export function newGame(opts: { players: number; seed: number; rules?: Partial<G
     dealer,
     players: Array.from({ length: opts.players }, () => ({ hand: [], score: 0, out: false })),
     lastRound: null,
+    log: [],
     winner: null,
   });
 }
@@ -255,6 +258,7 @@ function scoreRound(s: G108State, winner: number, lastCard: Card | null): G108St
   });
   const alive = s.players.map((p, i) => (p.out ? -1 : i)).filter((i) => i >= 0);
   s.lastRound = { winner, added, reset, eliminated };
+  s.log = [...(s.log ?? []), { added, total: s.players.map((p) => p.score) }];
   s.mustCover = false;
   s.drew = false;
   if (alive.length <= 1) {

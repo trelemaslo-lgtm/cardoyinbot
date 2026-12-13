@@ -106,6 +106,20 @@ a {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
+/* ---------- Table cloths (cosmetic, game screens only) ---------- */
+.ca-backdrop[data-felt='navy'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #1a3a7a 0%, #0b1838 55%, #07070a 100%); }
+[data-theme='light'] .ca-backdrop[data-felt='navy'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #d7e2ff 0%, #eaf0ff 60%, #f4f7fc 100%); }
+.ca-backdrop[data-felt='burgundy'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #6e1a2c 0%, #2c0a12 55%, #07070a 100%); }
+[data-theme='light'] .ca-backdrop[data-felt='burgundy'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #ffd9e0 0%, #fdeef1 60%, #f4f7fc 100%); }
+.ca-backdrop[data-felt='purple'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #4a2280 0%, #1b0c33 55%, #07070a 100%); }
+[data-theme='light'] .ca-backdrop[data-felt='purple'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #e6dbff 0%, #f3eeff 60%, #f4f7fc 100%); }
+.ca-backdrop[data-felt='teal'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #0f6470 0%, #062a30 55%, #07070a 100%); }
+[data-theme='light'] .ca-backdrop[data-felt='teal'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #d2f4f6 0%, #eafafb 60%, #f4f7fc 100%); }
+.ca-backdrop[data-felt='walnut'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #6b4522 0%, #2a1a0c 55%, #07070a 100%); }
+[data-theme='light'] .ca-backdrop[data-felt='walnut'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #f3e3cf 0%, #faf3ea 60%, #f4f7fc 100%); }
+.ca-backdrop[data-felt='onyx'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #2a2a31 0%, #0e0e12 55%, #07070a 100%); }
+[data-theme='light'] .ca-backdrop[data-felt='onyx'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #e4e4e8 0%, #f2f2f5 60%, #f4f7fc 100%); }
+
 /* ---------- Utilities ---------- */
 @utility glass {
   background: var(--ca-surface);
@@ -165,3 +179,15 @@ a {
 }
 .ca-page-in { animation: ca-page-in 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
 @media (prefers-reduced-motion: reduce) { .ca-page-in { animation: none; } }
+
+/* Whose turn it is: a soft breathing glow on the seat */
+@keyframes ca-pulse {
+  0%, 100% { box-shadow: 0 0 10px var(--ca-glow); transform: scale(1); }
+  50% { box-shadow: 0 0 26px var(--ca-glow), 0 0 0 4px color-mix(in srgb, var(--ca-accent) 25%, transparent); transform: scale(1.06); }
+}
+.ca-pulse {
+  animation: ca-pulse 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ca-pulse { animation: none; }
+}

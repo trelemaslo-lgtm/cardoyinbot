@@ -147,6 +147,10 @@ describe('Козёл', () => {
           expect(games).toBeLessThan(40);
         }
         expect(s.penalties[s.matchLoser]).toBeGreaterThanOrEqual(12);
+        // The score sheet has every game, and its penalties add up to the totals.
+        expect(s.log).toHaveLength(games);
+        expect(s.log!.reduce((k, g) => k + g.penalty[0], 0)).toBe(s.penalties[0]);
+        expect(s.log!.reduce((k, g) => k + g.penalty[1], 0)).toBe(s.penalties[1]);
         expect(() => kozel.applyAction(s, { type: 'nextGame', player: 0 })).toThrow();
       }
     });
@@ -239,6 +243,8 @@ describe('108', () => {
         expect(++steps).toBeLessThan(60000);
       }
       expect(s.winner).not.toBeNull();
+      expect(s.log!.at(-1)!.total).toEqual(s.players.map((p) => p.score));
+      expect(s.log).toHaveLength(s.roundNo + 1);
     }
   });
 });
@@ -320,6 +326,9 @@ describe('Тысяча', () => {
         expect(++steps).toBeLessThan(200000);
       }
       expect(s.players[s.winner!]!.score).toBeGreaterThanOrEqual(1000);
+      expect(s.log).toHaveLength(s.dealNo + 1);
+      expect(s.log!.at(-1)!.total).toEqual(s.players.map((p) => p.score));
+      for (let i = 0; i < n; i++) expect(s.log!.reduce((k, d) => k + d.delta[i]!, 0)).toBe(s.players[i]!.score);
     }
   });
 });

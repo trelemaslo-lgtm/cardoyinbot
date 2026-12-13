@@ -88,6 +88,8 @@ export interface ThousandState {
   marriages: { seat: number; suit: Suit }[];
   lastDeal: ThousandDealResult | null;
   winner: number | null;
+  /** Every finished deal: score change and the running total of each player. */
+  log?: { delta: number[]; total: number[] }[];
 }
 
 export type ThousandAction =
@@ -125,7 +127,7 @@ function nextIn(active: number[], seat: number): number {
   return active[(active.indexOf(seat) + 1) % active.length]!;
 }
 
-function deal(base: Pick<ThousandState, 'rules' | 'seed' | 'dealNo' | 'dealer' | 'players' | 'winner' | 'lastDeal'>): ThousandState {
+function deal(base: Pick<ThousandState, 'rules' | 'seed' | 'dealNo' | 'dealer' | 'players' | 'winner' | 'lastDeal' | 'log'>): ThousandState {
   const n = base.players.length;
   const rng = createRng((base.seed ^ Math.imul(base.dealNo + 1, 0x9e3779b1)) >>> 0);
   const deck = shuffle(deck24(), rng);
@@ -172,6 +174,7 @@ export function newGame(opts: { players: number; seed: number; rules?: Partial<T
     players: Array.from({ length: opts.players }, () => ({ hand: [], score: 0, bolts: 0, barrelDeals: 0 })),
     winner: null,
     lastDeal: null,
+    log: [],
   });
 }
 
@@ -370,6 +373,7 @@ function scoreDeal(s: ThousandState): ThousandState {
     phase: winner !== null ? 'finished' : 'dealOver',
     winner,
     lastDeal: { declarer: s.declarer, bid: s.bid, made, points: s.taken.slice(), delta, notes },
+    log: [...(s.log ?? []), { delta, total: players.map((p) => p.score) }],
   };
 }
 

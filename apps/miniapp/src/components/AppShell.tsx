@@ -41,7 +41,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (/^\/(bot\/(game|[a-z0-9]+\/play)|room\/)/.test(location.pathname)) {
     return (
       <div className="h-full">
-        <div className="ca-backdrop" />
+        <div className="ca-backdrop" data-felt={me.settings.tableSkin ?? 'green'} />
         {children}
       </div>
     );

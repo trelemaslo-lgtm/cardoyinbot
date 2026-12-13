@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createRng, kozelBotClaim, ONLINE_GAMES, type OnlineGame } from '@card-arena/game-engines';
-import type { ClientMsg, GameType, LastAct, PlayerResult, RoomInfo, RoomSeat, ServerMsg } from '@card-arena/shared-types';
-import { EMOTES } from '@card-arena/shared-types';
+import type { ChatMessage, ClientMsg, GameType, LastAct, PlayerResult, RoomInfo, RoomSeat, ServerMsg } from '@card-arena/shared-types';
+import { cleanChatText, EMOTES } from '@card-arena/shared-types';
 import type { Env } from './env';
 import { rpc } from './supabase';
 
@@ -54,6 +54,9 @@ interface Stored extends RoomInit {
   rated: boolean;
   /** Humans who were in the room when the match started (for the "played with a friend" mission). */
   withFriend: boolean;
+  /** Last table chat lines (kept for reconnects and late joiners). */
+  chat?: ChatMessage[];
+  chatSeq?: number;
 }
 
 interface Attachment {
@@ -67,12 +70,16 @@ const NEXT_DEAL_MS = 7000;
 const MAX_TIMEOUTS = 3;
 const IDLE_CLEANUP_MS = 30 * 60_000;
 const MSG_BUDGET = 30; // messages per 10 s per connection
+const CHAT_KEEP = 50;
+const CHAT_GAP_MS = 1000; // at most one chat line per second per player
+const CHAT_BURST = 6; // ...and 6 per 20 s
 
 const emptySeat = (): Seat => ({ kind: 'empty', userId: null, name: 'Свободно', photoUrl: null, level: null, rating: null, auto: false, timeouts: 0 });
 
 export class GameRoom extends DurableObject<Env> {
   private room: Stored | null = null;
   private budget = new Map<WebSocket, { n: number; at: number }>();
+  private chatRate = new Map<string, number[]>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -156,6 +163,7 @@ export class GameRoom extends DurableObject<Env> {
       Object.assign(s, { name: player.name, photoUrl: player.photo, level: player.level, timeouts: 0 });
       if (r.status === 'playing') s.auto = false;
     }
+    this.send(server, { t: 'chatHistory', messages: r.chat ?? [] });
     const full = r.status === 'lobby' && r.visibility === 'matchmaking' && r.seats.every((x) => x.kind !== 'empty');
     this.ctx.waitUntil(this.afterChange(true).then(() => (full && this.room?.status === 'lobby' ? this.startMatch() : undefined)));
     return new Response(null, { status: 101, webSocket: client });
@@ -260,6 +268,23 @@ export class GameRoom extends DurableObject<Env> {
       case 'emote': {
         if (!EMOTES.includes(msg.e as (typeof EMOTES)[number])) return;
         this.broadcast({ t: 'emote', seat, e: msg.e });
+        return;
+      }
+      case 'chat': {
+        const text = cleanChatText(msg.text);
+        if (!text) return fail('bad_message', 'Пустое сообщение');
+        const now = Date.now();
+        const times = (this.chatRate.get(att.userId) ?? []).filter((t) => now - t < 20_000);
+        if ((times.length && now - times[times.length - 1]! < CHAT_GAP_MS) || times.length >= CHAT_BURST) {
+          return fail('chat_rate', 'Слишком часто, подождите немного');
+        }
+        times.push(now);
+        this.chatRate.set(att.userId, times);
+        r.chatSeq = (r.chatSeq ?? 0) + 1;
+        const line: ChatMessage = { id: r.chatSeq, seat, name: r.seats[seat]!.name, text, at: now };
+        r.chat = [...(r.chat ?? []), line].slice(-CHAT_KEEP);
+        await this.save();
+        this.broadcast({ t: 'chat', message: line });
         return;
       }
       default:

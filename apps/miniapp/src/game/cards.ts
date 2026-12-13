@@ -29,3 +29,15 @@ export const SUIT_SYMBOL: Record<Suit, string> = { spades: '♠', hearts: '♥',
 
 /** Setup page of the play-vs-bots mode for each game. */
 export const BOT_PATH: Record<string, string> = { durak: '/bot', kozel: '/bot/kozel', game108: '/bot/108', thousand: '/bot/1000' };
+
+const vw = () => (typeof window !== 'undefined' ? Math.min(window.innerWidth, 512) : 390);
+
+/** Card sizes follow the screen: bigger on wide phones, still a full hand on narrow ones. */
+export const CARD = {
+  /** Cards in your hand. */
+  hand: () => Math.round(Math.min(90, Math.max(72, vw() * 0.205))),
+  /** Cards played on the table. */
+  table: () => Math.round(Math.min(74, Math.max(58, vw() * 0.165))),
+  /** Small cards: deck, trump, прикуп. */
+  small: () => Math.round(Math.min(56, Math.max(44, vw() * 0.125))),
+};

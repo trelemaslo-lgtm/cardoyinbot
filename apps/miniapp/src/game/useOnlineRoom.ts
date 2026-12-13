@@ -1,4 +1,4 @@
-import type { ClientMsg, LastAct, PlayerResult, RoomInfo, ServerMsg } from '@card-arena/shared-types';
+import type { ChatMessage, ClientMsg, LastAct, PlayerResult, RoomInfo, ServerMsg } from '@card-arena/shared-types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiRequestError, errorText } from '../lib/api';
 import { haptic } from '../lib/telegram';
@@ -37,6 +37,11 @@ export function useOnlineRoom(code: string) {
   const [problem, setProblem] = useState<string | null>(null);
   const retryNowRef = useRef<() => void>(() => undefined);
   const [emotes, setEmotes] = useState<Record<number, { e: string; id: number }>>({});
+  const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const chatOpenRef = useRef(false);
+  const youRef = useRef<number | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const alive = useRef(true);
   const seqRef = useRef(-1);
@@ -44,12 +49,15 @@ export function useOnlineRoom(code: string) {
 
   useEffect(() => {
     alive.current = true;
+    // Per-effect flag: a connect() still awaiting its ticket must not open a socket after this effect is gone.
+    let cancelled = false;
+    const live = () => alive.current && !cancelled;
     let retry = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let ping: ReturnType<typeof setInterval> | null = null;
 
     const connect = async () => {
-      if (!alive.current) return;
+      if (!live()) return;
       setConn(retry ? 'reconnecting' : 'connecting');
       let join;
       try {
@@ -63,7 +71,7 @@ export function useOnlineRoom(code: string) {
         setProblem(errorText(e, tr('Не удалось войти в комнату')));
         return schedule();
       }
-      if (!alive.current) return;
+      if (!live()) return;
       const ws = new WebSocket(`${join.wsUrl}?ticket=${encodeURIComponent(join.ticket)}`);
       wsRef.current = ws;
       let opened = false;
@@ -86,6 +94,7 @@ export function useOnlineRoom(code: string) {
             setRoom(m.room);
             statusRef.current = m.room.status;
             setYou(m.you);
+            youRef.current = m.you;
             if (m.room.status === 'lobby') {
               setFrame(null);
               setResults(null);
@@ -102,7 +111,9 @@ export function useOnlineRoom(code: string) {
             setResults(m.results);
             break;
           case 'error':
-            if (FATAL.has(m.code)) {
+            if (m.code === 'chat_rate' || (m.code === 'bad_message' && m.message === 'Пустое сообщение')) {
+              setChatError(tr(m.message));
+            } else if (FATAL.has(m.code)) {
               setFatal(tr(m.message));
               alive.current = false;
             } else {
@@ -113,6 +124,19 @@ export function useOnlineRoom(code: string) {
           case 'emote':
             setEmotes((cur) => ({ ...cur, [m.seat]: { e: m.e, id: Date.now() } }));
             break;
+          case 'chatHistory':
+            setChat(m.messages);
+            break;
+          case 'chat': {
+            const line = m.message;
+            setChat((cur) => (cur.some((x) => x.id === line.id) ? cur : [...cur, line].slice(-50)));
+            setChatError(null);
+            if (line.seat !== youRef.current) {
+              if (!chatOpenRef.current) setUnread((n) => n + 1);
+              sfx.tap();
+            }
+            break;
+          }
           default:
             break;
         }
@@ -121,14 +145,14 @@ export function useOnlineRoom(code: string) {
         if (ping) clearInterval(ping);
         if (wsRef.current === ws) wsRef.current = null;
         if (ev.code === 1000 && ev.reason === 'left') alive.current = false;
-        if (!alive.current) return setConn('closed');
+        if (!live()) return setConn('closed');
         if (!opened) setProblem(tr('Игровой сервер не отвечает (код {0})', { 0: ev.code }));
         schedule();
       };
     };
 
     const schedule = () => {
-      if (!alive.current) return;
+      if (!live()) return;
       setConn('reconnecting');
       retry += 1;
       timer = setTimeout(connect, Math.min(10_000, 500 * 2 ** Math.min(retry, 5)));
@@ -141,6 +165,7 @@ export function useOnlineRoom(code: string) {
     };
     connect();
     return () => {
+      cancelled = true;
       alive.current = false;
       if (timer) clearTimeout(timer);
       if (ping) clearInterval(ping);
@@ -170,7 +195,15 @@ export function useOnlineRoom(code: string) {
     return true;
   }, []);
 
-  return { room, you, frame, results, error, clearError: () => setError(null), fatal, conn, problem, retryNow: () => retryNowRef.current(), emotes, send };
+  const setChatOpen = useCallback((open: boolean) => {
+    chatOpenRef.current = open;
+    if (open) setUnread(0);
+  }, []);
+
+  return {
+    room, you, frame, results, error, clearError: () => setError(null), fatal, conn, problem, retryNow: () => retryNowRef.current(), emotes, send,
+    chat, unread, chatError, setChatOpen,
+  };
 }
 
 export type OnlineRoom = ReturnType<typeof useOnlineRoom>;

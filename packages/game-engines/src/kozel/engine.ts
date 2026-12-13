@@ -82,6 +82,8 @@ export interface KozelState {
   penalties: [number, number];
   /** Set when a side reached PENALTY_LIMIT: that side lost the match, no further games. */
   matchLoser: Team | null;
+  /** Every finished game of the match: card points and the penalty each side got. */
+  log?: { points: [number, number]; penalty: [number, number] }[];
 }
 
 export type KozelAction =
@@ -145,7 +147,7 @@ export function outOfTurnClaimant(s: KozelState): number | null {
   return null;
 }
 
-type Carry = Pick<KozelState, 'series' | 'penalties'>;
+type Carry = Pick<KozelState, 'series' | 'penalties' | 'log'>;
 
 function startGame(seed: number, players: number, gameNo: number, leader: number, carry: Carry): KozelState {
   const deck = shuffle(deck36(), createRng((seed ^ Math.imul(gameNo + 1, 0x9e3779b1)) >>> 0));
@@ -172,13 +174,14 @@ function startGame(seed: number, players: number, gameNo: number, leader: number
     series: carry.series,
     penalties: carry.penalties,
     matchLoser: null,
+    log: carry.log ?? [],
   };
 }
 
 export function newGame(opts: { seed: number; players?: number }): KozelState {
   const players = opts.players === 2 ? 2 : 4;
   const leader = Math.floor(createRng(opts.seed)() * players);
-  return startGame(opts.seed, players, 0, leader, { series: { wins: [0, 0], draws: 0 }, penalties: [0, 0] });
+  return startGame(opts.seed, players, 0, leader, { series: { wins: [0, 0], draws: 0 }, penalties: [0, 0], log: [] });
 }
 
 function takeFromHand(hand: Card[], cards: Card[]): Card[] | null {
@@ -286,7 +289,7 @@ function finishRound(s: KozelState): KozelState {
   }
   const penalties: [number, number] = [s.penalties[0] + penalty[0], s.penalties[1] + penalty[1]];
   const matchLoser: Team | null = penalties[0] >= PENALTY_LIMIT ? 0 : penalties[1] >= PENALTY_LIMIT ? 1 : null;
-  return { ...next, phase: 'over', series, penalties, matchLoser, result: { points: pts, rounds, winner: winTeam, lastTaker: winner, penalty } };
+  return { ...next, phase: 'over', series, penalties, matchLoser, log: [...(s.log ?? []), { points: pts, penalty }], result: { points: pts, rounds, winner: winTeam, lastTaker: winner, penalty } };
 }
 
 export interface KozelView extends Omit<KozelState, 'hands' | 'seed' | 'stock' | 'plays' | 'lastRound'> {

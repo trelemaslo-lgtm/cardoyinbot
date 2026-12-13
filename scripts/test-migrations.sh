@@ -80,8 +80,15 @@ begin
   exception when raise_exception then assert sqlerrm = 'skin_locked', sqlerrm; end;
   begin perform public.update_user_settings(uid, '{"cardSkin":"nope"}'); raise exception 'expected unknown_skin';
   exception when raise_exception then assert sqlerrm = 'unknown_skin', sqlerrm; end;
+  assert public.get_me(uid)->'settings'->>'tableSkin' = 'green';
+  begin perform public.update_user_settings(uid, '{"tableSkin":"burgundy"}'); raise exception 'expected skin_locked';
+  exception when raise_exception then assert sqlerrm = 'skin_locked', sqlerrm; end;
+  begin perform public.update_user_settings(uid, '{"tableSkin":"royal-gold"}'); raise exception 'expected unknown_skin (card back is not a table)';
+  exception when raise_exception then assert sqlerrm = 'unknown_skin', sqlerrm; end;
   update public.users set xp = 1000 where id = uid;
   assert public.update_user_settings(uid, '{"cardSkin":"royal-gold"}')->'settings'->>'cardSkin' = 'royal-gold';
+  assert public.update_user_settings(uid, '{"tableSkin":"burgundy"}')->'settings'->>'tableSkin' = 'burgundy';
+  assert not has_function_privilege('anon', 'public.check_cosmetic(uuid, text, public.cosmetic_kind)', 'execute');
   update public.users set xp = 0 where id = uid;
 end $$;
 

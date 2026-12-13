@@ -7,6 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { Button, cx, Glass } from '../components/ui';
 import { key, same, SUIT_NAME, SUIT_SYMBOL, uiRank } from '../game/cards';
 import { Hand, NextHint, ResultModal, SeatBadge, StatusLine, TableHeader } from '../game/parts';
+import { g108Sheet, ScoreSheet } from '../game/ScoreSheet';
 import { BOT_NAMES, ME, useLocalGame, type LocalGameSpec, type TableProps } from '../game/useLocalGame';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
@@ -142,17 +143,17 @@ export function G108Table({ game, me: ME, names, exitTo, online }: TableProps<g1
           >
             {view.stockCount > 0 ? (
               <>
-                <PlayingCard faceDown skin={me.settings.cardSkin} width={62} style={{ position: 'absolute', transform: 'translate(3px,3px)' }} />
-                <PlayingCard faceDown skin={me.settings.cardSkin} width={62} />
+                <PlayingCard faceDown skin={me.settings.cardSkin} width={70} style={{ position: 'absolute', transform: 'translate(3px,3px)' }} />
+                <PlayingCard faceDown skin={me.settings.cardSkin} width={70} />
               </>
             ) : (
-              <div className="grid h-[87px] w-[62px] place-items-center rounded-[8px] border border-dashed border-line text-[10px] text-muted">{tr('пусто')}</div>
+              <div className="grid h-[98px] w-[70px] place-items-center rounded-[8px] border border-dashed border-line text-[10px] text-muted">{tr('пусто')}</div>
             )}
           </button>
           <span className="text-[11px] font-bold text-muted tabular-nums">{view.stockCount} {tr('в колоде')}</span>
         </div>
         <div className="flex flex-col items-center gap-1">
-          <div className="relative h-[100px] w-[76px]">
+          <div className="relative h-[124px] w-[90px]">
             <AnimatePresence>
               <motion.div
                 key={key(view.top)}
@@ -162,7 +163,7 @@ export function G108Table({ game, me: ME, names, exitTo, online }: TableProps<g1
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0 }}
               >
-                <PlayingCard suit={view.top.suit} rank={uiRank(view.top)} width={70} fourColor={fourColor} />
+                <PlayingCard suit={view.top.suit} rank={uiRank(view.top)} width={84} fourColor={fourColor} />
               </motion.div>
             </AnimatePresence>
           </div>
@@ -228,13 +229,17 @@ export function G108Table({ game, me: ME, names, exitTo, online }: TableProps<g1
       </ResultModal>
       <ResultModal
         open={finished && !hold && !online}
+        celebrate={won}
         icon={<Trophy className="size-7" />}
         title={won ? tr('Победа!') : tr('Победил {0}', { 0: names[view.winner ?? 0] })}
         subtitle={won ? tr('Все соперники перебрали 108') : view.players[ME]!.out ? tr('Вы перебрали 108') : undefined}
         primary={{ label: tr('Ещё раз'), onClick: game.restart }}
         secondary={{ label: tr('Меню'), onClick: () => navigate(exitTo) }}
       >
-        <ScoreTable view={view} names={names} me={ME} />
+        {(() => {
+          const sheet = g108Sheet(view, ME, names);
+          return sheet ? <ScoreSheet sheet={sheet} /> : <ScoreTable view={view} names={names} me={ME} />;
+        })()}
       </ResultModal>
     </div>
   );

@@ -4,14 +4,37 @@ export type ThemePref = (typeof THEME_PREFS)[number];
 export const LANGUAGES = ['ru', 'en', 'uk'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
-export const CARD_SKINS = ['classic', 'arctic-blue', 'royal-gold'] as const;
+export const CARD_SKINS = [
+  'classic', 'emerald', 'arctic-blue', 'sunset', 'royal-gold', 'samarkand', 'sakura', 'midnight', 'neon', 'obsidian',
+] as const;
 export type CardSkin = (typeof CARD_SKINS)[number];
 
 /** Display copy of cosmetic_items.unlock_rule (the DB is authoritative and enforces it). */
 export const CARD_SKIN_INFO: Record<CardSkin, { title: string; minLevel: number }> = {
   classic: { title: 'Классика', minLevel: 1 },
+  emerald: { title: 'Изумруд', minLevel: 2 },
   'arctic-blue': { title: 'Арктика', minLevel: 3 },
+  sunset: { title: 'Закат', minLevel: 4 },
   'royal-gold': { title: 'Королевское золото', minLevel: 5 },
+  samarkand: { title: 'Самарканд', minLevel: 6 },
+  sakura: { title: 'Сакура', minLevel: 8 },
+  midnight: { title: 'Полночь', minLevel: 10 },
+  neon: { title: 'Неон', minLevel: 12 },
+  obsidian: { title: 'Обсидиан', minLevel: 15 },
+};
+
+/** Table cloth under the cards (cosmetic_items of kind 'table'). */
+export const TABLE_SKINS = ['green', 'navy', 'burgundy', 'purple', 'teal', 'walnut', 'onyx'] as const;
+export type TableSkin = (typeof TABLE_SKINS)[number];
+
+export const TABLE_SKIN_INFO: Record<TableSkin, { title: string; minLevel: number; color: string }> = {
+  green: { title: 'Зелёное сукно', minLevel: 1, color: '#14543d' },
+  navy: { title: 'Ночной синий', minLevel: 2, color: '#16306b' },
+  burgundy: { title: 'Бордо', minLevel: 4, color: '#5e1424' },
+  purple: { title: 'Аметист', minLevel: 6, color: '#3e1a6b' },
+  teal: { title: 'Лазурь', minLevel: 8, color: '#0d5560' },
+  walnut: { title: 'Орех', minLevel: 10, color: '#5a3a1c' },
+  onyx: { title: 'Оникс', minLevel: 14, color: '#1b1b20' },
 };
 
 export interface UserSettings {
@@ -21,6 +44,7 @@ export interface UserSettings {
   haptics: boolean;
   notifications: boolean;
   cardSkin: CardSkin;
+  tableSkin: TableSkin;
   /** Show cards with 4-colour suits for readability. */
   fourColorSuits: boolean;
 }
@@ -32,6 +56,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   haptics: true,
   notifications: true,
   cardSkin: 'classic',
+  tableSkin: 'green',
   fourColorSuits: false,
 };
 
@@ -61,6 +86,10 @@ export function parseSettingsPatch(input: unknown): { ok: true; value: SettingsP
       case 'cardSkin':
         if (!CARD_SKINS.includes(val as CardSkin)) return { ok: false, error: 'invalid cardSkin' };
         out.cardSkin = val as CardSkin;
+        break;
+      case 'tableSkin':
+        if (!TABLE_SKINS.includes(val as TableSkin)) return { ok: false, error: 'invalid tableSkin' };
+        out.tableSkin = val as TableSkin;
         break;
       default:
         if ((BOOL_KEYS as readonly string[]).includes(key)) {

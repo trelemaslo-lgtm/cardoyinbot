@@ -7,6 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { Button, cx } from '../components/ui';
 import { key, same, SUIT_NAME, SUIT_SYMBOL, uiRank } from '../game/cards';
 import { Hand, NextHint, ResultModal, SeatBadge, seatPositions, StatusLine, TableHeader, type SeatPos } from '../game/parts';
+import { kozelSheet, ScoreSheet } from '../game/ScoreSheet';
 import { BOT_NAMES, ME, useLocalGame, type LocalGameSpec, type TableProps } from '../game/useLocalGame';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
@@ -52,18 +53,25 @@ const OFFSET: Record<SeatPos, string> = {
   'top-right': 'col-start-3 row-start-1',
 };
 
-function PlaySet({ play, win, fourColor }: { play: kozel.KozelView['plays'][number]; win: boolean; fourColor: boolean }) {
+const FROM: Record<SeatPos, { x: number; y: number }> = {
+  bottom: { x: 0, y: 160 }, top: { x: 0, y: -140 }, left: { x: -140, y: 0 }, right: { x: 140, y: 0 },
+  'top-left': { x: -110, y: -110 }, 'top-right': { x: 110, y: -110 },
+};
+
+function PlaySet({ play, win, fourColor, from }: { play: kozel.KozelView['plays'][number]; win: boolean; fourColor: boolean; from: SeatPos }) {
+  const w = 50;
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.8 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.6 }}
+      initial={{ opacity: 0, scale: 0.7, ...FROM[from] }}
+      animate={{ opacity: 1, scale: win ? 1.06 : 1, x: 0, y: 0 }}
+      transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+      exit={{ opacity: 0, scale: 0.6, transition: { duration: 0.3 } }}
       className="flex flex-col items-center gap-0.5"
     >
       <div className={cx('flex rounded-[8px] p-0.5', win && 'ring-2 ring-accent shadow-[0_0_14px_var(--ca-glow)]')}>
         {play.cards.map((c, i) => (
-          <div key={c ? key(c) : `x${i}`} style={{ marginLeft: i ? -22 : 0 }}>
-            {c ? <PlayingCard suit={c.suit} rank={uiRank(c)} width={42} fourColor={fourColor} /> : <PlayingCard faceDown width={42} />}
+          <div key={c ? key(c) : `x${i}`} style={{ marginLeft: i ? -w * 0.56 : 0 }}>
+            {c ? <PlayingCard suit={c.suit} rank={uiRank(c)} width={w} fourColor={fourColor} /> : <PlayingCard faceDown width={w} />}
           </div>
         ))}
       </div>
@@ -191,22 +199,22 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
           <AnimatePresence>
             {showPlays.map((p, i) => (
               <div key={`${view.gameNo}-${p.seat}-${p.kind}-${i}`} className={OFFSET[pos[p.seat]!]}>
-                <PlaySet play={p} win={i === winningIdx} fourColor={fourColor} />
+                <PlaySet play={p} win={i === winningIdx} fourColor={fourColor} from={pos[p.seat] ?? 'bottom'} />
               </div>
             ))}
           </AnimatePresence>
           {/* stock with the trump cards */}
           <div className="col-start-2 row-start-2 flex flex-col items-center">
             {view.stockCount > 0 ? (
-              <div className="relative h-[58px] w-[64px]">
+              <div className="relative h-[66px] w-[74px]">
                 {view.openTrump && (
-                  <div className="absolute top-[6px] left-[18px]" style={{ transform: 'rotate(90deg)' }}>
-                    <PlayingCard suit={view.openTrump.suit} rank={uiRank(view.openTrump)} width={34} fourColor={fourColor} />
+                  <div className="absolute top-[8px] left-[20px]" style={{ transform: 'rotate(90deg)' }}>
+                    <PlayingCard suit={view.openTrump.suit} rank={uiRank(view.openTrump)} width={40} fourColor={fourColor} />
                   </div>
                 )}
                 {(view.stockCount > 2 || !view.openTrump) && (
                   <div className="absolute top-0 left-0">
-                    <PlayingCard faceDown skin={me.settings.cardSkin} width={34} />
+                    <PlayingCard faceDown skin={me.settings.cardSkin} width={40} />
                   </div>
                 )}
               </div>
@@ -259,6 +267,7 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
 
       <ResultModal
         open={over}
+        celebrate={won && matchOver}
         icon={won ? <Trophy className="size-7" /> : <ArrowRight className="size-7" />}
         title={
           matchOver
@@ -295,6 +304,10 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
           )}
           {online && !matchOver && <NextHint online={online} />}
         </div>
+        {(() => {
+          const sheet = kozelSheet(view, ME, NAMES);
+          return sheet && <ScoreSheet sheet={sheet} />;
+        })()}
       </ResultModal>
     </div>
   );

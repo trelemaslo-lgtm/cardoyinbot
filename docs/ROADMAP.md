@@ -57,6 +57,14 @@ Each phase ends with a working, tested project.
 - ✅ Friends: requests by @username, accept/decline/remove, last-seen, invite to a room via the bot
 - ✅ Daily missions (progress from real games, claim for XP), achievements with XP, match history in the profile
 - ✅ Weekly leaderboard points (3 for a win, 1 for a draw)
+- ✅ Table chat in every online room (lobby and game): plain text up to 200 characters, control/bidi characters
+  stripped (`cleanChatText`), 1 line per second and 6 per 20 s per player, last 50 lines kept for reconnects
+- ✅ Cosmetics earned by level, enforced in SQL (`check_cosmetic`, migration `0005_cosmetics.sql`):
+  10 card backs and 7 table cloths
+- ✅ Score sheet at the end of a match (Козёл, 108, Тысяча): every game/round/deal and the totals; the
+  engines keep the log in their state, so online rooms show the same sheet
+- ✅ Bigger cards that follow the screen width, deal-in and fly-in animations, a pulsing glow on whose turn it
+  is, confetti for a win
 - ⏳ Tournaments with brackets and bot notifications; blocking and reports; cosmetic unlocks beyond card skins
 
 ## Phase 5 — Hardening

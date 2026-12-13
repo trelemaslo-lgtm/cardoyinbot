@@ -66,6 +66,7 @@ export type ClientMsg =
   | { t: 'next' }
   | { t: 'rematch' }
   | { t: 'emote'; e: string }
+  | { t: 'chat'; text: string }
   | { t: 'ping' };
 
 export type ServerMsg =
@@ -85,7 +86,34 @@ export type ServerMsg =
   | { t: 'result'; results: PlayerResult[] }
   | { t: 'error'; code: string; message: string }
   | { t: 'emote'; seat: number; e: string }
+  | { t: 'chat'; message: ChatMessage }
+  | { t: 'chatHistory'; messages: ChatMessage[] }
   | { t: 'pong' };
+
+/** A table chat line. Text is plain (rendered as text, never as HTML). */
+export interface ChatMessage {
+  id: number;
+  seat: number;
+  name: string;
+  text: string;
+  at: number;
+}
+
+export const CHAT_MAX_LENGTH = 200;
+
+/**
+ * Cleans an untrusted chat line: control and bidi-override characters removed, whitespace collapsed,
+ * length capped. Returns null when nothing is left.
+ */
+export function cleanChatText(input: unknown): string | null {
+  if (typeof input !== 'string') return null;
+  const text = input
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!text) return null;
+  return Array.from(text).slice(0, CHAT_MAX_LENGTH).join('');
+}
 
 export const EMOTES = ['👍', '😂', '😮', '😡', '🔥', '🤝'] as const;
 

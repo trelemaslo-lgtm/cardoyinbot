@@ -19,6 +19,8 @@ import { useMe } from '../state/session';
 import { errorText as g108ErrorText, G108Table } from './G108Game';
 import { errorText as kozelErrorText, KozelTable } from './KozelGame';
 import { errorText as thousandErrorText, ThousandTable } from './ThousandGame';
+import { ScoreSheet, sheetFor, type Sheet } from '../game/ScoreSheet';
+import { Chat } from '../game/Chat';
 import { tr } from '../i18n';
 
 export const LAST_ROOM_KEY = 'ca:lastRoom';
@@ -94,6 +96,14 @@ function Room({ code }: { code: string }) {
         <Lobby r={r} room={room} you={you} onLeave={leave} />
       ) : (
         <OnlineGame r={r} room={room} you={you} frame={frame!} onLeave={leave} />
+      )}
+      {you !== null && (
+        <Chat
+          r={r}
+          you={you}
+          className={room.status === 'lobby' ? 'right-4 bottom-[calc(env(safe-area-inset-bottom)+20px)] size-12!' : 'right-2 bottom-[calc(env(safe-area-inset-bottom)+219px)]'}
+          toastClassName={room.status === 'lobby' ? 'bottom-[calc(env(safe-area-inset-bottom)+80px)]' : undefined}
+        />
       )}
     </>
   );
@@ -390,7 +400,7 @@ function OnlineGame({ r, room, you, frame, onLeave }: { r: OnlineRoom; room: Roo
       {table}
       <TurnClock frame={frame} you={you} names={names} />
       <Emotes r={r} names={names} />
-      <Results r={r} room={room} you={you} onLeave={onLeave} />
+      <Results r={r} room={room} you={you} onLeave={onLeave} sheet={sheetFor(room.game, frame.view, you, names)} />
     </HumanNames.Provider>
   );
 }
@@ -465,7 +475,7 @@ function Emotes({ r, names }: { r: OnlineRoom; names: string[] }) {
 
 const RESULT_LABEL: Record<PlayerResult['result'], string> = { win: tr('победа'), loss: tr('поражение'), draw: tr('ничья'), abandoned: tr('вышел') };
 
-function Results({ r, room, you, onLeave }: { r: OnlineRoom; room: RoomInfo; you: number; onLeave: () => void }) {
+function Results({ r, room, you, onLeave, sheet }: { r: OnlineRoom; room: RoomInfo; you: number; onLeave: () => void; sheet: Sheet | null }) {
   const me = useMe();
   const results = r.results;
   const mine = results?.find((x) => x.seat === you) ?? null;
@@ -490,6 +500,7 @@ function Results({ r, room, you, onLeave }: { r: OnlineRoom; room: RoomInfo; you
   return (
     <ResultModal
       open={show && !!results}
+      celebrate={mine?.result === 'win'}
       icon={<Trophy className="size-7" />}
       title={title}
       subtitle={room.rated ? tr('Рейтинговая игра') : tr('Игра без рейтинга')}
@@ -521,6 +532,7 @@ function Results({ r, room, you, onLeave }: { r: OnlineRoom; room: RoomInfo; you
       {mine?.unlocked.map((a) => (
         <p key={a.id} className="mt-1 text-sm font-bold">🏆 {tr(a.title)} <span className="text-accent">+{a.xp} XP</span></p>
       ))}
+      {sheet && <ScoreSheet sheet={sheet} />}
       {!canRematch && <p className="mt-2 text-xs text-muted">{tr('Реванш может предложить создатель комнаты')}</p>}
     </ResultModal>
   );

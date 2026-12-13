@@ -1,5 +1,5 @@
 import { Bell, Check, Languages, Lock, Monitor, Moon, Palette, Sun, Vibrate, Volume2 } from 'lucide-react';
-import { CARD_SKIN_INFO, CARD_SKINS, type CardSkin, type SettingsPatch } from '@card-arena/shared-types';
+import { CARD_SKIN_INFO, CARD_SKINS, TABLE_SKIN_INFO, TABLE_SKINS, type CardSkin, type SettingsPatch, type TableSkin } from '@card-arena/shared-types';
 import { PlayingCard } from '@card-arena/ui';
 import { useState } from 'react';
 import { Glass, PageHeader, SectionTitle, Segmented, Toggle, cx } from '../components/ui';
@@ -21,7 +21,7 @@ export function SettingsPage() {
       await updateSettings(patch);
       if (patch.sound) sfx.success();
     } catch (e) {
-      setError(e instanceof ApiRequestError && e.message === 'skin_locked' ? tr('Эта рубашка ещё не открыта') : tr('Не удалось сохранить настройки'));
+      setError(e instanceof ApiRequestError && e.message === 'skin_locked' ? tr('Это оформление ещё не открыто') : e instanceof ApiRequestError && e.message === 'unknown_skin' ? tr('Сервер не обновлён: в Supabase нужно выполнить 0005_cosmetics.sql') : tr('Не удалось сохранить настройки'));
     }
   };
 
@@ -67,6 +67,36 @@ export function SettingsPage() {
               <PlayingCard faceDown skin={skin} width={54} />
               <span className="mt-2 text-xs font-bold">{tr(info.title)}</span>
               <span className="text-[10px] text-muted">{locked ? tr('с {0} уровня', { 0: info.minLevel }) : active ? tr('выбрана') : tr('доступна')}</span>
+              {active && <Check className="absolute top-2 right-2 size-4 text-accent" />}
+              {locked && <Lock className="absolute top-2 right-2 size-4 text-muted" />}
+            </button>
+          );
+        })}
+      </div>
+
+      <SectionTitle>{tr('Стол')}</SectionTitle>
+      <div className="grid grid-cols-3 gap-3">
+        {TABLE_SKINS.map((felt: TableSkin) => {
+          const info = TABLE_SKIN_INFO[felt];
+          const locked = me.user.level < info.minLevel;
+          const active = (s.tableSkin ?? 'green') === felt;
+          return (
+            <button
+              key={felt}
+              type="button"
+              disabled={locked}
+              onClick={() => { haptic.tap(); void save({ tableSkin: felt }); }}
+              className={cx('glass relative flex flex-col items-center rounded-3xl px-2 pt-3 pb-3 transition-all', active && 'outline-2 outline-solid outline-accent', locked && 'opacity-55')}
+              aria-pressed={active}
+            >
+              <span
+                className="grid h-[58px] w-full place-items-center rounded-2xl ring-1 ring-white/15"
+                style={{ background: `radial-gradient(110% 90% at 50% 0%, ${info.color}, #07070a 120%)` }}
+              >
+                <PlayingCard faceDown skin={s.cardSkin} width={30} />
+              </span>
+              <span className="mt-2 text-center text-xs leading-tight font-bold">{tr(info.title)}</span>
+              <span className="text-[10px] text-muted">{locked ? tr('с {0} уровня', { 0: info.minLevel }) : active ? tr('выбран') : tr('доступен')}</span>
               {active && <Check className="absolute top-2 right-2 size-4 text-accent" />}
               {locked && <Lock className="absolute top-2 right-2 size-4 text-muted" />}
             </button>

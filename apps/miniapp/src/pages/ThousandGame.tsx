@@ -6,6 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { Button, cx, Glass } from '../components/ui';
 import { key, same, SUIT_NAME, SUIT_SYMBOL, uiRank } from '../game/cards';
 import { Hand, NextHint, ResultModal, SeatBadge, seatPositions, StatusLine, TableHeader, TrickArea } from '../game/parts';
+import { ScoreSheet, thousandSheet } from '../game/ScoreSheet';
 import { BOT_NAMES, ME, useLocalGame, type LocalGameSpec, type TableProps } from '../game/useLocalGame';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
@@ -172,7 +173,7 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
             <div className="flex flex-col items-center gap-1">
               <div className="flex">
                 {Array.from({ length: view.prikupCount }).map((_, i) => (
-                  <PlayingCard key={i} faceDown skin={me.settings.cardSkin} width={44} style={{ marginLeft: i ? -18 : 0 }} />
+                  <PlayingCard key={i} faceDown skin={me.settings.cardSkin} width={52} style={{ marginLeft: i ? -22 : 0 }} />
                 ))}
               </div>
               <span className="text-[11px] font-bold text-muted">{tr('прикуп')}</span>
@@ -182,7 +183,7 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
             <div className="flex flex-col items-center gap-1">
               <div className="flex gap-1">
                 {view.prikupShown.map((c) => (
-                  <PlayingCard key={key(c)} suit={c.suit} rank={uiRank(c)} width={46} fourColor={fourColor} />
+                  <PlayingCard key={key(c)} suit={c.suit} rank={uiRank(c)} width={56} fourColor={fourColor} />
                 ))}
               </div>
               <span className="text-[11px] font-bold text-muted">{tr('прикуп →')} {names[view.declarer]}</span>
@@ -264,12 +265,16 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
       </ResultModal>
       <ResultModal
         open={finished && !hold && !online}
+        celebrate={won}
         icon={<Trophy className="size-7" />}
         title={won ? tr('Победа — 1000!') : tr('Победил {0}', { 0: names[view.winner ?? 0] })}
         primary={{ label: tr('Ещё раз'), onClick: game.restart }}
         secondary={{ label: tr('Меню'), onClick: () => navigate(exitTo) }}
       >
-        <DealTable view={view} names={names} me={ME} />
+        {(() => {
+          const sheet = thousandSheet(view, ME, names);
+          return sheet ? <ScoreSheet sheet={sheet} /> : <DealTable view={view} names={names} me={ME} />;
+        })()}
       </ResultModal>
     </div>
   );

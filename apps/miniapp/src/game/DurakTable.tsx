@@ -6,7 +6,8 @@ import type { CardSkin } from '@card-arena/shared-types';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, cx } from '../components/ui';
 import { haptic } from '../lib/telegram';
-import { key, same, sortHand, SUIT_NAME, SUIT_SYMBOL, uiRank } from './cards';
+import { CARD, key, same, sortHand, SUIT_NAME, SUIT_SYMBOL, uiRank } from './cards';
+import { useDealIn } from './useDealIn';
 import type { Bubble } from './useBotGame';
 import { SeatIcon } from './parts';
 import { tr } from '../i18n';
@@ -26,8 +27,7 @@ export interface DurakGame {
 }
 type Game = DurakGame;
 
-const TABLE_W = 54;
-const HAND_W = 64;
+
 
 function Opponent({ game, seat }: { game: Game; seat: number }) {
   const { view, names, bubbles, thinking } = game;
@@ -57,7 +57,7 @@ function Opponent({ game, seat }: { game: Game; seat: number }) {
       <div
         className={cx(
           'grid size-11 place-items-center rounded-full bg-surface-strong ring-2 transition-all',
-          active ? 'ring-accent shadow-[0_0_18px_var(--ca-glow)]' : seat === view.defender ? 'ring-danger/70' : 'ring-line',
+          active ? 'ring-accent shadow-[0_0_18px_var(--ca-glow)] ca-pulse' : seat === view.defender ? 'ring-danger/70' : 'ring-line',
           p.out && 'opacity-50',
         )}
       >
@@ -89,13 +89,13 @@ function DeckPile({ game, skin }: { game: Game; skin: CardSkin }) {
       <div className="relative h-[84px] w-[78px]">
         {view.trumpCard && (
           <div className="absolute top-3 left-4" style={{ transform: 'rotate(90deg)' }}>
-            <PlayingCard suit={view.trumpCard.suit} rank={uiRank(view.trumpCard)} width={44} />
+            <PlayingCard suit={view.trumpCard.suit} rank={uiRank(view.trumpCard)} width={48} />
           </div>
         )}
         {view.deckCount > 1 && (
           <div className="absolute top-0 left-0">
-            <PlayingCard faceDown skin={skin} width={44} style={{ position: 'absolute', transform: 'translate(2px,2px)' }} />
-            <PlayingCard faceDown skin={skin} width={44} />
+            <PlayingCard faceDown skin={skin} width={48} style={{ position: 'absolute', transform: 'translate(2px,2px)' }} />
+            <PlayingCard faceDown skin={skin} width={48} />
           </div>
         )}
       </div>
@@ -172,8 +172,11 @@ export function DurakTable({ game, skin, fourColor }: { game: Game; skin: CardSk
   const passLabel = view.taking ? tr('Пас') : view.table.length > 0 && view.table.every((t) => t.defense) ? tr('Бито') : tr('Пас');
 
   // Fan the hand so it always fits the screen width.
-  const maxWidth = Math.min(typeof window !== 'undefined' ? window.innerWidth : 390, 512) - 24;
+  const HAND_W = CARD.hand();
+  const TABLE_W = CARD.table();
+  const maxWidth = Math.min(typeof window !== 'undefined' ? window.innerWidth : 390, 512) - 16;
   const step = hand.length > 1 ? Math.min(HAND_W + 4, (maxWidth - HAND_W) / (hand.length - 1)) : 0;
+  const delay = useDealIn(hand.map(key));
 
   return (
     <LayoutGroup>
@@ -278,7 +281,7 @@ export function DurakTable({ game, skin, fourColor }: { game: Game; skin: CardSk
         </div>
 
         {/* hand */}
-        <div className="safe-bottom relative mt-1 flex h-[132px] justify-center pb-2" aria-label={tr('Ваши карты')}>
+        <div className="safe-bottom relative mt-1 flex justify-center pb-2" style={{ height: Math.round(HAND_W * 1.4) + 30 }} aria-label={tr('Ваши карты')}>
           <div className="relative h-full" style={{ width: hand.length ? HAND_W + step * (hand.length - 1) : 0 }}>
             <AnimatePresence>
               {hand.map((c, i) => {
@@ -292,10 +295,11 @@ export function DurakTable({ game, skin, fourColor }: { game: Game; skin: CardSk
                     type="button"
                     onClick={() => onCard(c)}
                     data-playable={playable || undefined}
-                    initial={{ opacity: 0, y: 80 }}
-                    animate={{ opacity: 1, y: isSel ? -26 : playable ? -8 : 6, rotate: (i - mid) * Math.min(3, 18 / Math.max(hand.length, 1)) }}
+                    initial={{ opacity: 0, y: -260, x: (mid - i) * step, scale: 0.55, rotate: -25 }}
+                    animate={{ opacity: 1, x: 0, scale: 1, y: isSel ? -26 : playable ? -8 : 6, rotate: (i - mid) * Math.min(3, 18 / Math.max(hand.length, 1)) }}
                     exit={{ opacity: 0 }}
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    whileTap={{ scale: 0.96 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 30, delay: delay(key(c)) }}
                     className={cx('absolute top-4 rounded-[7px]', !playable && myTurnToAct && 'brightness-75')}
                     style={{ left: i * step, zIndex: i, transformOrigin: '50% 120%' }}
                     aria-label={`${uiRank(c)} ${SUIT_NAME[c.suit]}${playable ? tr(', можно сыграть') : ''}`}
