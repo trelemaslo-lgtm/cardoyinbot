@@ -1,6 +1,6 @@
 import { MotionConfig } from 'framer-motion';
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { Component, lazy as reactLazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 import { AppShell } from './components/AppShell';
 import { ErrorScreen, LoadingScreen, OutsideTelegramScreen } from './components/StatusScreens';
 import { Skeleton } from './components/ui';
@@ -8,6 +8,53 @@ import { HomePage } from './pages/Home';
 import { SessionProvider, useSession } from './state/session';
 import { useApplyTheme } from './state/theme';
 import { DEFAULT_SETTINGS } from '@card-arena/shared-types';
+
+/**
+ * lazy() that survives a new deployment: if an old cached page asks for a chunk that no longer exists,
+ * reload once to pick up the new index.html instead of showing an empty screen.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function lazy<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
+  return reactLazy(() =>
+    load().then(
+      (m) => {
+        sessionStorage.removeItem('ca:chunk-reload');
+        return m;
+      },
+      (err: unknown) => {
+        if (!sessionStorage.getItem('ca:chunk-reload')) {
+          sessionStorage.setItem('ca:chunk-reload', '1');
+          window.location.reload();
+          return new Promise<never>(() => undefined);
+        }
+        throw err;
+      },
+    ),
+  );
+}
+
+/** Shows what went wrong instead of a blank page. */
+class PageErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error: Error | null }> {
+  override state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  override componentDidUpdate(prev: { resetKey: string }) {
+    if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
+  }
+  override render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="py-16 text-center">
+        <p className="text-lg font-bold">Не удалось открыть экран</p>
+        <p className="mt-1 text-xs break-words text-muted">{this.state.error.message}</p>
+        <button type="button" className="mt-5 rounded-2xl bg-accent px-5 py-3 font-bold text-on-accent" onClick={() => window.location.reload()}>
+          Обновить
+        </button>
+      </div>
+    );
+  }
+}
 
 // Secondary screens are code-split to keep the first load small on mobile networks.
 const GamesPage = lazy(() => import('./pages/Games').then((m) => ({ default: m.GamesPage })));
@@ -31,6 +78,7 @@ const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ defaul
 
 function Gate() {
   const { status, error, retry, me } = useSession();
+  const location = useLocation();
   useApplyTheme(me?.settings.theme ?? DEFAULT_SETTINGS.theme);
 
   if (status === 'loading') return <LoadingScreen />;
@@ -39,6 +87,7 @@ function Gate() {
 
   return (
     <AppShell>
+      <PageErrorBoundary resetKey={location.pathname}>
       <Suspense fallback={<div className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-40" /><Skeleton className="h-40" /></div>}>
         <Routes>
           <Route path="/" element={<HomePage />} />
@@ -63,6 +112,7 @@ function Gate() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
+      </PageErrorBoundary>
     </AppShell>
   );
 }
