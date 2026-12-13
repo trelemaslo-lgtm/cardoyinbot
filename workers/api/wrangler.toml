@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 ENVIRONMENT = "production"
 # Comma-separated list of allowed browser origins (your Cloudflare Pages domain).
-ALLOWED_ORIGINS = "https://card-arena.pages.dev"
+ALLOWED_ORIGINS = "https://cardoyin.pages.dev"
 # initData older than this is rejected (seconds). Telegram re-signs on each Mini App launch.
 INIT_DATA_MAX_AGE_S = "86400"
 SESSION_TTL_S = "43200"
