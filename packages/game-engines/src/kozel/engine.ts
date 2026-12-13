@@ -1,208 +1,288 @@
 /**
- * Козёл — 4 players in two fixed teams (seats 0+2 vs 1+3), 36 cards, 9 cards each, no stock.
+ * Козёл (CARD ARENA rules) — 4 players in two teams (seats 0+2 vs 1+3), 36 cards.
  *
- * The variant implemented here (and shown to players in the rules panel):
- *  - All four jacks are permanent top trumps: J♣ > J♠ > J♥ > J♦. A jack belongs to the trump suit,
- *    never to its printed suit.
- *  - The trump suit is clubs in every deal (`trumpMode: 'clubs'`), or the suit of the last card dealt to
- *    the dealer (`trumpMode: 'dealt'`).
- *  - Order inside a suit: A > 10 > K > Q > 9 > 8 > 7 > 6.
- *  - Card points: A 11, 10 10, K 4, Q 3, J 2, 9–6 0 (120 in the deck).
- *  - Follow suit if you can (trump counts as one suit). Without the led suit you may play any card, or,
- *    with `mustTrump`, you must play a trump if you have one.
- *  - A team with 61+ wins the deal. The losing team gets penalty points ("глаза"): 2 normally, 4 if it
- *    scored 30 or less, 6 if it took no trick. 60:60 is "яйца": nobody scores and the next deal's
- *    penalty is increased by 2.
- *  - The first team to collect `target` (12) penalty points loses the game ("козлы").
+ *  1. Points: A 11, 10 10, K 4, Q 3, J 2, 9–6 0 (120 in the deck). A team needs 61+ to win the game.
+ *     Order inside a suit: A > 10 > K > Q > J > 9 > 8 > 7 > 6.
+ *  2. Everyone gets 4 cards; the other 20 form the stock. At the very bottom of the stock lies a face-down
+ *     trump card, right above it a face-up trump card that everybody sees; the trump suit is that card's.
+ *  3. When the face-up trump has been drawn, the next player takes the hidden bottom card and its suit
+ *     becomes the new trump for the rest of the game.
+ *  4. The leader puts down one or more cards of one suit. Going clockwise, every other player answers with
+ *     the same number of cards: either they beat the strongest set on the table (each of their cards beats a
+ *     different card of it: higher of the same suit, or a trump over a non-trump) or they give up and lay
+ *     the same number of any cards face down.
+ *  5. All cards of the round go to the last player who beat; that player draws first from the stock (one
+ *     card at a time, clockwise, until everyone has 4 or the stock is empty) and leads next.
+ *  6. A player holding four cards of one suit may lead all of them out of turn at the start of a round.
+ *     If several players can, the one whose turn comes first has priority.
+ *  7. Teammates' points are added together. Whoever took the last round leads the next game.
  */
 import { createRng, deck36, sameCard, shuffle, type Card, type Suit } from '../cards';
-
-export interface KozelRules {
-  trumpMode: 'clubs' | 'dealt';
-  mustTrump: boolean;
-  target: number;
-}
-export const DEFAULT_KOZEL_RULES: KozelRules = { trumpMode: 'clubs', mustTrump: false, target: 12 };
 
 export type Team = 0 | 1;
 export const teamOf = (seat: number): Team => (seat % 2) as Team;
 
-export interface KozelDealResult {
+export const CARD_POINTS: Record<number, number> = { 14: 11, 10: 10, 13: 4, 12: 3, 11: 2 };
+export const points = (c: Card) => CARD_POINTS[c.rank] ?? 0;
+const ORDER: Record<number, number> = { 6: 0, 7: 1, 8: 2, 9: 3, 11: 4, 12: 5, 13: 6, 10: 7, 14: 8 };
+export const order = (c: Card) => ORDER[c.rank]!;
+
+export const HAND = 4;
+
+export interface KozelPlay {
+  seat: number;
+  cards: Card[];
+  kind: 'lead' | 'beat' | 'discard';
+}
+
+export interface KozelGameResult {
   points: [number, number];
-  tricks: [number, number];
-  penalty: [number, number];
-  eggs: boolean;
+  rounds: [number, number];
+  winner: Team | null;
+  lastTaker: number;
 }
 
 export interface KozelState {
-  rules: KozelRules;
   seed: number;
-  dealNo: number;
-  dealer: number;
+  gameNo: number;
   hands: Card[][];
+  /** Index 0 is drawn first. The second-to-last card is the face-up trump, the last one is the hidden trump. */
+  stock: Card[];
   trump: Suit;
-  /** Card shown to everyone when trumpMode is 'dealt'. */
-  trumpCard: Card | null;
-  trick: { seat: number; card: Card }[];
-  lastTrick: { seat: number; card: Card }[] | null;
-  lastTrickWinner: number | null;
+  /** Suit of the hidden trump once it has been taken (it is then public). */
+  hiddenTrumpSuit: Suit | null;
+  leader: number;
   turn: number;
+  plays: KozelPlay[];
+  /** Index in `plays` of the set currently winning the round. */
+  winning: number;
+  lastRound: { plays: KozelPlay[]; winner: number } | null;
   points: [number, number];
-  tricks: [number, number];
-  penalties: [number, number];
-  eggsCarry: number;
-  phase: 'playing' | 'dealOver' | 'finished';
-  lastDeal: KozelDealResult | null;
-  /** Losing team once the game is finished. */
-  loser: Team | null;
+  rounds: [number, number];
+  phase: 'playing' | 'over';
+  result: KozelGameResult | null;
+  /** Games won by each team in this session, plus draws. */
+  series: { wins: [number, number]; draws: number };
 }
 
-export type KozelAction = { type: 'play'; player: number; card: Card } | { type: 'nextDeal'; player: number };
+export type KozelAction =
+  | { type: 'lead'; player: number; cards: Card[] }
+  | { type: 'beat'; player: number; cards: Card[] }
+  | { type: 'discard'; player: number; cards: Card[] }
+  | { type: 'nextGame'; player: number };
+
+export type KozelErrorCode =
+  | 'not_your_turn' | 'bad_phase' | 'no_such_card' | 'mixed_suits' | 'wrong_count' | 'does_not_beat'
+  | 'no_priority' | 'not_four_of_suit';
 
 export class KozelError extends Error {
-  constructor(public code: 'not_your_turn' | 'no_such_card' | 'must_follow' | 'must_trump' | 'bad_phase') {
+  constructor(public code: KozelErrorCode) {
     super(code);
   }
 }
 
-export const CARD_POINTS: Record<number, number> = { 14: 11, 10: 10, 13: 4, 12: 3, 11: 2 };
-export const points = (c: Card) => CARD_POINTS[c.rank] ?? 0;
-
-const PLAIN_ORDER: Record<number, number> = { 6: 0, 7: 1, 8: 2, 9: 3, 12: 4, 13: 5, 10: 6, 14: 7 };
-const JACK_ORDER: Record<Suit, number> = { diamonds: 0, hearts: 1, spades: 2, clubs: 3 };
-
-export const isTrump = (c: Card, trump: Suit) => c.rank === 11 || c.suit === trump;
-/** The suit a card follows: 'trump' for every trump including the jacks. */
-export const effSuit = (c: Card, trump: Suit): Suit | 'trump' => (isTrump(c, trump) ? 'trump' : c.suit);
-
-/** Strength used to compare two cards that are both trumps or both of the same plain suit. */
-export function power(c: Card, trump: Suit): number {
-  if (c.rank === 11) return 100 + JACK_ORDER[c.suit];
-  return (isTrump(c, trump) ? 50 : 0) + PLAIN_ORDER[c.rank]!;
+export function beatsCard(a: Card, b: Card, trump: Suit): boolean {
+  if (a.suit === b.suit) return order(a) > order(b);
+  return a.suit === trump;
 }
 
-export function trickWinner(trick: { seat: number; card: Card }[], trump: Suit): number {
-  const led = effSuit(trick[0]!.card, trump);
-  let best = trick[0]!;
-  for (const t of trick.slice(1)) {
-    const s = effSuit(t.card, trump);
-    const bs = effSuit(best.card, trump);
-    if (s === 'trump' && bs !== 'trump') best = t;
-    else if (s === bs && (s === led || s === 'trump') && power(t.card, trump) > power(best.card, trump)) best = t;
-  }
-  return best.seat;
+/** Whether `set` beats `target` card for card (some one-to-one assignment). */
+export function beatsSet(set: Card[], target: Card[], trump: Suit): boolean {
+  if (set.length !== target.length) return false;
+  const used = target.map(() => false);
+  const go = (i: number): boolean => {
+    if (i === set.length) return true;
+    for (let j = 0; j < target.length; j++) {
+      if (!used[j] && beatsCard(set[i]!, target[j]!, trump)) {
+        used[j] = true;
+        if (go(i + 1)) return true;
+        used[j] = false;
+      }
+    }
+    return false;
+  };
+  return go(0);
 }
 
-export function legalCards(s: KozelState, seat: number): Card[] {
-  if (s.phase !== 'playing' || s.turn !== seat) return [];
-  const hand = s.hands[seat]!;
-  if (s.trick.length === 0) return hand.slice();
-  const led = effSuit(s.trick[0]!.card, s.trump);
-  const follow = hand.filter((c) => effSuit(c, s.trump) === led);
-  if (follow.length) return follow;
-  if (s.rules.mustTrump) {
-    const trumps = hand.filter((c) => isTrump(c, s.trump));
-    if (trumps.length) return trumps;
-  }
-  return hand.slice();
+export const fourOfSuit = (hand: Card[]) => hand.length === HAND && hand.every((c) => c.suit === hand[0]!.suit);
+
+/** The open (face-up) trump card while it is still in the stock. */
+export function openTrump(s: Pick<KozelState, 'stock'>): Card | null {
+  return s.stock.length >= 2 ? s.stock[s.stock.length - 2]! : null;
 }
 
-function deal(rules: KozelRules, seed: number, dealNo: number, dealer: number, penalties: [number, number], eggsCarry: number): KozelState {
-  const rng = createRng((seed ^ Math.imul(dealNo + 1, 0x9e3779b1)) >>> 0);
-  const deck = shuffle(deck36(), rng);
+/** Seats that answer in the current round, in order. */
+export function responders(s: Pick<KozelState, 'leader'>): number[] {
+  return [1, 2, 3].map((i) => (s.leader + i) % 4);
+}
+
+/**
+ * Who may lead four of a suit out of turn now: the first such player after the leader, if any.
+ * (The leader simply leads them in turn.)
+ */
+export function outOfTurnClaimant(s: KozelState): number | null {
+  if (s.phase !== 'playing' || s.plays.length) return null;
+  for (const p of responders(s)) if (fourOfSuit(s.hands[p]!)) return p;
+  return null;
+}
+
+function startGame(seed: number, gameNo: number, leader: number, series: KozelState['series']): KozelState {
+  const deck = shuffle(deck36(), createRng((seed ^ Math.imul(gameNo + 1, 0x9e3779b1)) >>> 0));
   const hands: Card[][] = [[], [], [], []];
-  // Dealt one by one starting left of the dealer, so the dealer receives the very last card.
-  for (let i = 0; i < 36; i++) hands[(dealer + 1 + i) % 4]!.push(deck[i]!);
-  const trumpCard = rules.trumpMode === 'dealt' ? deck[35]! : null;
+  for (let r = 0; r < HAND; r++) for (let i = 0; i < 4; i++) hands[(leader + i) % 4]!.push(deck.pop()!);
+  const stock = deck; // 20 cards
   return {
-    rules,
     seed,
-    dealNo,
-    dealer,
+    gameNo,
     hands,
-    trump: trumpCard ? trumpCard.suit : 'clubs',
-    trumpCard,
-    trick: [],
-    lastTrick: null,
-    lastTrickWinner: null,
-    turn: (dealer + 1) % 4,
+    stock,
+    trump: stock[stock.length - 2]!.suit,
+    hiddenTrumpSuit: null,
+    leader,
+    turn: leader,
+    plays: [],
+    winning: 0,
+    lastRound: null,
     points: [0, 0],
-    tricks: [0, 0],
-    penalties,
-    eggsCarry,
+    rounds: [0, 0],
     phase: 'playing',
-    lastDeal: null,
-    loser: null,
+    result: null,
+    series,
   };
 }
 
-export function newGame(opts: { seed: number; rules?: Partial<KozelRules> }): KozelState {
-  const rules = { ...DEFAULT_KOZEL_RULES, ...opts.rules };
-  const dealer = Math.floor(createRng(opts.seed)() * 4);
-  return deal(rules, opts.seed, 0, dealer, [0, 0], 0);
+export function newGame(opts: { seed: number }): KozelState {
+  const leader = Math.floor(createRng(opts.seed)() * 4);
+  return startGame(opts.seed, 0, leader, { wins: [0, 0], draws: 0 });
+}
+
+function takeFromHand(hand: Card[], cards: Card[]): Card[] | null {
+  if (!cards.length) return null;
+  const rest = hand.slice();
+  for (const c of cards) {
+    const i = rest.findIndex((h) => sameCard(h, c));
+    if (i < 0) return null;
+    rest.splice(i, 1);
+  }
+  return rest;
 }
 
 export function applyAction(s: KozelState, a: KozelAction): KozelState {
-  if (a.type === 'nextDeal') {
-    if (s.phase !== 'dealOver') throw new KozelError('bad_phase');
-    return deal(s.rules, s.seed, s.dealNo + 1, (s.dealer + 1) % 4, s.penalties, s.eggsCarry);
+  if (a.type === 'nextGame') {
+    if (s.phase !== 'over') throw new KozelError('bad_phase');
+    return startGame(s.seed, s.gameNo + 1, s.result!.lastTaker, s.series);
   }
   if (s.phase !== 'playing') throw new KozelError('bad_phase');
-  if (a.player !== s.turn) throw new KozelError('not_your_turn');
-  const hand = s.hands[a.player]!;
-  if (!hand.some((c) => sameCard(c, a.card))) throw new KozelError('no_such_card');
-  if (!legalCards(s, a.player).some((c) => sameCard(c, a.card))) {
-    const led = effSuit(s.trick[0]!.card, s.trump);
-    throw new KozelError(hand.some((c) => effSuit(c, s.trump) === led) ? 'must_follow' : 'must_trump');
-  }
-  const hands = s.hands.map((h, i) => (i === a.player ? h.filter((c) => !sameCard(c, a.card)) : h));
-  const trick = [...s.trick, { seat: a.player, card: a.card }];
-  if (trick.length < 4) return { ...s, hands, trick, turn: (a.player + 1) % 4 };
+  const rest = takeFromHand(s.hands[a.player]!, a.cards);
+  if (!rest) throw new KozelError('no_such_card');
 
-  const winner = trickWinner(trick, s.trump);
+  if (a.type === 'lead') {
+    if (s.plays.length) throw new KozelError('not_your_turn');
+    let leader = s.leader;
+    if (a.player !== s.leader) {
+      // Out of turn: only with four cards of one suit, all of them, and only with priority.
+      if (!fourOfSuit(s.hands[a.player]!) || a.cards.length !== HAND) throw new KozelError('not_four_of_suit');
+      if (outOfTurnClaimant(s) !== a.player) throw new KozelError('no_priority');
+      leader = a.player;
+    }
+    if (!a.cards.every((c) => c.suit === a.cards[0]!.suit)) throw new KozelError('mixed_suits');
+    const hands = s.hands.map((h, i) => (i === a.player ? rest : h));
+    return { ...s, hands, leader, plays: [{ seat: a.player, cards: a.cards, kind: 'lead' }], winning: 0, turn: (leader + 1) % 4 };
+  }
+
+  // beat / discard
+  if (!s.plays.length || a.player !== s.turn) throw new KozelError('not_your_turn');
+  const need = s.plays[0]!.cards.length;
+  if (a.cards.length !== need) throw new KozelError('wrong_count');
+  let winning = s.winning;
+  if (a.type === 'beat') {
+    if (!beatsSet(a.cards, s.plays[s.winning]!.cards, s.trump)) throw new KozelError('does_not_beat');
+    winning = s.plays.length;
+  }
+  const hands = s.hands.map((h, i) => (i === a.player ? rest : h));
+  const plays = [...s.plays, { seat: a.player, cards: a.cards, kind: a.type }];
+  if (plays.length < 4) return { ...s, hands, plays, winning, turn: (a.player + 1) % 4 };
+  return finishRound({ ...s, hands, plays, winning });
+}
+
+function finishRound(s: KozelState): KozelState {
+  const winner = s.plays[s.winning]!.seat;
   const team = teamOf(winner);
   const pts = s.points.slice() as [number, number];
-  const tr = s.tricks.slice() as [number, number];
-  pts[team] += trick.reduce((n, t) => n + points(t.card), 0);
-  tr[team] += 1;
-  const next: KozelState = { ...s, hands, trick: [], lastTrick: trick, lastTrickWinner: winner, turn: winner, points: pts, tricks: tr };
-  if (hands[0]!.length > 0) return next;
-  return scoreDeal(next);
-}
+  const rounds = s.rounds.slice() as [number, number];
+  pts[team] += s.plays.reduce((n, p) => n + p.cards.reduce((k, c) => k + points(c), 0), 0);
+  rounds[team] += 1;
 
-function scoreDeal(s: KozelState): KozelState {
-  const penalty: [number, number] = [0, 0];
-  let eggs = false;
-  let eggsCarry = s.eggsCarry;
-  if (s.points[0] === 60) {
-    eggs = true;
-    eggsCarry += 2;
-  } else {
-    const losing: Team = s.points[0] > 60 ? 1 : 0;
-    const base = s.tricks[losing] === 0 ? 6 : s.points[losing] <= 30 ? 4 : 2;
-    penalty[losing] = base + eggsCarry;
-    eggsCarry = 0;
+  // Draw: one card at a time, starting with the winner, until hands are full or the stock is empty.
+  const hands = s.hands.map((h) => h.slice());
+  const stock = s.stock.slice();
+  let trump = s.trump;
+  let hiddenTrumpSuit = s.hiddenTrumpSuit;
+  let seat = winner;
+  let guard = 0;
+  while (stock.length && hands.some((h) => h.length < HAND) && guard++ < 64) {
+    if (hands[seat]!.length < HAND) {
+      const c = stock.shift()!;
+      hands[seat]!.push(c);
+      if (stock.length === 0) {
+        // That was the hidden trump: its suit becomes trump.
+        trump = c.suit;
+        hiddenTrumpSuit = c.suit;
+      }
+    }
+    seat = (seat + 1) % 4;
   }
-  const penalties: [number, number] = [s.penalties[0] + penalty[0], s.penalties[1] + penalty[1]];
-  const lastDeal = { points: s.points, tricks: s.tricks, penalty, eggs };
-  const over = penalties.some((p) => p >= s.rules.target);
-  return {
+
+  const next: KozelState = {
     ...s,
-    penalties,
-    eggsCarry,
-    lastDeal,
-    phase: over ? 'finished' : 'dealOver',
-    loser: over ? (penalties[0] >= s.rules.target ? 0 : 1) : null,
+    hands,
+    stock,
+    trump,
+    hiddenTrumpSuit,
+    points: pts,
+    rounds,
+    plays: [],
+    winning: 0,
+    leader: winner,
+    turn: winner,
+    lastRound: { plays: s.plays, winner },
   };
+  if (hands.some((h) => h.length)) return next;
+
+  const winTeam: Team | null = pts[0] >= 61 ? 0 : pts[1] >= 61 ? 1 : null;
+  const series = {
+    wins: [s.series.wins[0] + (winTeam === 0 ? 1 : 0), s.series.wins[1] + (winTeam === 1 ? 1 : 0)] as [number, number],
+    draws: s.series.draws + (winTeam === null ? 1 : 0),
+  };
+  return { ...next, phase: 'over', series, result: { points: pts, rounds, winner: winTeam, lastTaker: winner } };
 }
 
-export interface KozelView extends Omit<KozelState, 'hands' | 'seed'> {
+export interface KozelView extends Omit<KozelState, 'hands' | 'seed' | 'stock' | 'plays' | 'lastRound'> {
   hand: Card[];
   counts: number[];
-  legal: Card[];
+  stockCount: number;
+  openTrump: Card | null;
+  /** Face-down discards of other players are hidden (null cards). */
+  plays: { seat: number; kind: KozelPlay['kind']; cards: (Card | null)[] }[];
+  lastRound: { plays: { seat: number; kind: KozelPlay['kind']; cards: (Card | null)[] }[]; winner: number } | null;
+  need: number;
+  canClaimFour: boolean;
 }
 
+const hidePlays = (plays: KozelPlay[], seat: number) =>
+  plays.map((p) => ({ seat: p.seat, kind: p.kind, cards: p.kind === 'discard' && p.seat !== seat ? p.cards.map(() => null) : p.cards.slice() }));
+
 export function viewFor(s: KozelState, seat: number): KozelView {
-  const { hands, seed: _seed, ...rest } = s;
-  return { ...rest, hand: hands[seat]!.slice(), counts: hands.map((h) => h.length), legal: legalCards(s, seat) };
+  const { hands, seed: _seed, stock, plays, lastRound, ...rest } = s;
+  return {
+    ...rest,
+    hand: hands[seat]!.slice(),
+    counts: hands.map((h) => h.length),
+    stockCount: stock.length,
+    openTrump: openTrump(s),
+    plays: hidePlays(plays, seat),
+    lastRound: lastRound ? { winner: lastRound.winner, plays: hidePlays(lastRound.plays, seat) } : null,
+    need: plays.length ? plays[0]!.cards.length : 0,
+    canClaimFour: outOfTurnClaimant(s) === seat && s.leader !== seat,
+  };
 }

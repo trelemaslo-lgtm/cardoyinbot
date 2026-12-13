@@ -1,11 +1,12 @@
 import { kozel, type Card } from '@card-arena/game-engines';
 import { PlayingCard } from '@card-arena/ui';
-import { ArrowRight, Trophy } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowRight, Shield, Swords, Trophy, Zap } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { cx } from '../components/ui';
-import { same, SUIT_NAME, SUIT_SYMBOL, uiRank } from '../game/cards';
-import { Hand, ResultModal, SeatBadge, seatPositions, StatusLine, TableHeader, TrickArea } from '../game/parts';
+import { Button, cx } from '../components/ui';
+import { key, same, SUIT_NAME, SUIT_SYMBOL, uiRank } from '../game/cards';
+import { Hand, ResultModal, SeatBadge, seatPositions, StatusLine, TableHeader, type SeatPos } from '../game/parts';
 import { BOT_NAMES, ME, useLocalGame, type LocalGameSpec } from '../game/useLocalGame';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
@@ -14,19 +15,61 @@ import { useMe } from '../state/session';
 const NAMES = ['Вы', BOT_NAMES[0]!, BOT_NAMES[1]!, BOT_NAMES[2]!];
 const SUIT_ORDER = ['spades', 'hearts', 'clubs', 'diamonds'] as const;
 
-function sortKozel(hand: Card[], trump: Card['suit']): Card[] {
-  const group = (c: Card) => (kozel.isTrump(c, trump) ? 9 : SUIT_ORDER.indexOf(c.suit));
-  return hand.slice().sort((a, b) => group(a) - group(b) || kozel.power(a, trump) - kozel.power(b, trump));
+function sortHand(hand: Card[], trump: Card['suit']): Card[] {
+  const group = (c: Card) => (c.suit === trump ? 9 : SUIT_ORDER.indexOf(c.suit));
+  return hand.slice().sort((a, b) => group(a) - group(b) || kozel.order(a) - kozel.order(b));
 }
 
 function errorText(e: unknown): string {
   if (!(e instanceof kozel.KozelError)) return 'Так нельзя';
   switch (e.code) {
-    case 'must_follow': return 'Нужно ходить в масть (вальты — козыри)';
-    case 'must_trump': return 'Нет масти — нужно бить козырем';
+    case 'mixed_suits': return 'Ходить несколькими картами можно только одной масти';
+    case 'wrong_count': return 'Нужно положить столько же карт, сколько в ходе';
+    case 'does_not_beat': return 'Эти карты не бьют карты на столе';
+    case 'no_priority': return 'Право хода вне очереди у игрока, который ходит раньше';
+    case 'not_four_of_suit': return 'Вне очереди можно ходить только четырьмя картами одной масти';
     case 'not_your_turn': return 'Сейчас не ваш ход';
     default: return 'Так нельзя';
   }
+}
+
+/** Who acts next: an out-of-turn four-of-a-suit bot claims first; otherwise the leader / the player to answer. */
+function actor(s: kozel.KozelState): number | null {
+  if (s.phase !== 'playing') return null;
+  if (s.plays.length) return s.turn;
+  const claimant = kozel.outOfTurnClaimant(s);
+  return claimant !== null && claimant !== ME ? claimant : s.leader;
+}
+
+const OFFSET: Record<SeatPos, string> = {
+  bottom: 'col-start-2 row-start-3',
+  left: 'col-start-1 row-start-2',
+  top: 'col-start-2 row-start-1',
+  right: 'col-start-3 row-start-2',
+  'top-left': 'col-start-1 row-start-1',
+  'top-right': 'col-start-3 row-start-1',
+};
+
+function PlaySet({ play, win, fourColor }: { play: kozel.KozelView['plays'][number]; win: boolean; fourColor: boolean }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.8 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.6 }}
+      className="flex flex-col items-center gap-0.5"
+    >
+      <div className={cx('flex rounded-[8px] p-0.5', win && 'ring-2 ring-accent shadow-[0_0_14px_var(--ca-glow)]')}>
+        {play.cards.map((c, i) => (
+          <div key={c ? key(c) : `x${i}`} style={{ marginLeft: i ? -22 : 0 }}>
+            {c ? <PlayingCard suit={c.suit} rank={uiRank(c)} width={42} fourColor={fourColor} /> : <PlayingCard faceDown width={42} />}
+          </div>
+        ))}
+      </div>
+      <span className={cx('text-[9px] font-bold uppercase', play.kind === 'discard' ? 'text-muted' : win ? 'text-accent' : 'text-ink')}>
+        {play.kind === 'lead' ? 'ход' : play.kind === 'beat' ? 'бьёт' : 'сброс'}
+      </span>
+    </motion.div>
+  );
 }
 
 export function KozelGamePage() {
@@ -35,18 +78,24 @@ export function KozelGamePage() {
   const [params] = useSearchParams();
   const fourColor = me.settings.fourColorSuits;
   const level: kozel.KozelBotLevel = params.get('level') === 'easy' ? 'easy' : 'normal';
-  const rules: Partial<kozel.KozelRules> = { trumpMode: params.get('trump') === 'dealt' ? 'dealt' : 'clubs', mustTrump: params.get('mustTrump') === '1' };
 
   const spec = useMemo<LocalGameSpec<kozel.KozelState, kozel.KozelAction, kozel.KozelView>>(
     () => ({
-      create: (seed) => kozel.newGame({ seed, rules }),
+      create: (seed) => kozel.newGame({ seed }),
       apply: kozel.applyAction,
-      actor: (s) => (s.phase === 'playing' ? s.turn : null),
+      actor,
       bot: (s, seat, rng) => kozel.chooseBotAction(s, seat, level, rng),
       view: kozel.viewFor,
-      botDelay: (s) => (s.trick.length === 3 ? 650 : 800),
-      pauseAfter: (prev, next) => (next.lastTrick !== prev.lastTrick ? 1300 : 0),
-      next: (s) => (s.phase === 'dealOver' ? { type: 'nextDeal', player: ME } : null),
+      botDelay: (s) => {
+        if (!s.plays.length) {
+          const claimant = kozel.outOfTurnClaimant(s);
+          if (claimant === ME) return 2600; // give the human time to claim four of a suit
+          if (s.leader === ME) return 1500;
+        }
+        return s.plays.length === 3 ? 700 : 900;
+      },
+      pauseAfter: (prev, next) => (next.lastRound !== prev.lastRound ? 1500 : 0),
+      next: (s) => (s.phase === 'over' ? { type: 'nextGame', player: ME } : null),
       errorText,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -55,31 +104,54 @@ export function KozelGamePage() {
   const game = useLocalGame(spec);
   const { view, hold, thinking } = game;
   const pos = seatPositions([0, 1, 2, 3]);
-  const hand = sortKozel(view.hand, view.trump);
-  const myTurn = view.phase === 'playing' && view.turn === ME && !hold;
-  const showTrick = view.trick.length ? view.trick : hold && view.lastTrick ? view.lastTrick : [];
-  const finished = view.phase === 'finished';
-  const won = finished && view.loser === 1;
-  const dealOver = view.phase === 'dealOver' && !hold;
+  const hand = sortHand(view.hand, view.trump);
+  const [sel, setSel] = useState<Card[]>([]);
+  useEffect(() => setSel([]), [view.plays.length, view.gameNo, view.leader]);
+
+  const leading = view.phase === 'playing' && !view.plays.length && view.leader === ME && !hold;
+  const answering = view.phase === 'playing' && view.plays.length > 0 && view.turn === ME && !hold;
+  const myTurn = leading || answering;
+  const over = view.phase === 'over' && !hold;
+  const won = view.result?.winner === 0;
 
   useEffect(() => {
-    if (finished) {
-      if (won) {
-        haptic.notify('success');
-        sfx.success();
-      } else haptic.notify('error');
-    }
-  }, [finished, won]);
+    if (!over) return;
+    if (won) {
+      haptic.notify('success');
+      sfx.success();
+    } else haptic.notify(view.result?.winner === null ? 'warning' : 'error');
+  }, [over, won, view.result]);
 
-  const status = myTurn
-    ? view.trick.length === 0 ? 'Ваш ход — выберите карту' : 'Ваш ход'
-    : thinking !== null ? `${NAMES[thinking]} думает…` : hold && view.lastTrickWinner !== null ? `Взятку берёт ${view.lastTrickWinner === ME ? 'вы' : NAMES[view.lastTrickWinner]}` : '';
+  const showPlays = view.plays.length ? view.plays : hold && view.lastRound ? view.lastRound.plays : [];
+  const winningIdx = view.plays.length ? view.winning : hold && view.lastRound ? showPlays.findIndex((p) => p.seat === view.lastRound!.winner) : -1;
+  const target = view.plays.length ? (view.plays[view.winning]!.cards as Card[]) : [];
+  const canBeat = answering && sel.length === view.need && kozel.beatsSet(sel, target, view.trump);
+  const canLead = leading && sel.length > 0 && sel.every((c) => c.suit === sel[0]!.suit);
+
+  const onTap = (c: Card) => {
+    if (!myTurn) return haptic.notify('warning');
+    haptic.tap();
+    setSel((cur) => {
+      if (cur.some((x) => same(x, c))) return cur.filter((x) => !same(x, c));
+      if (leading) return cur.length && cur[0]!.suit !== c.suit ? [c] : [...cur, c];
+      return cur.length < view.need ? [...cur, c] : [...cur.slice(1), c];
+    });
+  };
+
+  const status = (() => {
+    if (view.phase !== 'playing') return '';
+    if (hold && view.lastRound) return `Карты забирает ${view.lastRound.winner === ME ? 'вы' : NAMES[view.lastRound.winner]}`;
+    if (leading) return view.canClaimFour ? 'Ваш ход' : 'Ваш ход: выберите карту или несколько карт одной масти';
+    if (answering) return `Побейте ${view.need === 1 ? 'карту' : `${view.need} карты`} или сбросьте столько же`;
+    if (view.canClaimFour) return 'У вас 4 карты одной масти — можно ходить вне очереди!';
+    return thinking !== null ? `${NAMES[thinking]} думает…` : '';
+  })();
 
   const seat = (s: number) => (
     <SeatBadge
       name={NAMES[s]!}
       cards={view.counts[s]}
-      active={view.turn === s && view.phase === 'playing'}
+      active={(view.plays.length ? view.turn : view.leader) === s && view.phase === 'playing' && !hold}
       highlight={s === 2 ? 'partner' : null}
       tag={s === 2 ? 'партнёр' : 'соперник'}
       tagTone={s === 2 ? 'accent' : 'muted'}
@@ -92,81 +164,102 @@ export function KozelGamePage() {
         title={`Козёл · козырь ${SUIT_SYMBOL[view.trump]} ${SUIT_NAME[view.trump]}`}
         exitTo="/bot/kozel"
         right={
-          <span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums" title="Штрафные очки (до 12)">
-            Мы {view.penalties[0]} : {view.penalties[1]} Они
+          <span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums" title="Выигранные игры">
+            Мы {view.series.wins[0]} : {view.series.wins[1]} Они
           </span>
         }
       />
-      <div className="mt-2 flex justify-center">{seat(2)}</div>
-      <div className="flex min-h-0 flex-1 items-center justify-between">
+      <div className="mt-1 flex justify-center">{seat(2)}</div>
+      <div className="flex min-h-0 flex-1 items-center justify-between gap-1">
         {seat(1)}
-        <TrickArea trick={showTrick} pos={pos} fourColor={fourColor} winner={hold ? view.lastTrickWinner : null} />
+        <div className="relative grid flex-1 grid-cols-3 grid-rows-3 place-items-center gap-1">
+          <AnimatePresence>
+            {showPlays.map((p, i) => (
+              <div key={`${view.gameNo}-${p.seat}-${p.kind}-${i}`} className={OFFSET[pos[p.seat]!]}>
+                <PlaySet play={p} win={i === winningIdx} fourColor={fourColor} />
+              </div>
+            ))}
+          </AnimatePresence>
+          {/* stock with the trump cards */}
+          <div className="col-start-2 row-start-2 flex flex-col items-center">
+            {view.stockCount > 0 ? (
+              <div className="relative h-[58px] w-[64px]">
+                {view.openTrump && (
+                  <div className="absolute top-[6px] left-[18px]" style={{ transform: 'rotate(90deg)' }}>
+                    <PlayingCard suit={view.openTrump.suit} rank={uiRank(view.openTrump)} width={34} fourColor={fourColor} />
+                  </div>
+                )}
+                {(view.stockCount > 2 || !view.openTrump) && (
+                  <div className="absolute top-0 left-0">
+                    <PlayingCard faceDown skin={me.settings.cardSkin} width={34} />
+                  </div>
+                )}
+              </div>
+            ) : null}
+            <span className="text-[10px] font-bold text-muted tabular-nums">
+              {view.stockCount ? `${view.stockCount} в колоде` : 'колода пуста'}
+            </span>
+          </div>
+        </div>
         {seat(3)}
       </div>
-      <div className="flex items-center justify-center gap-3 text-[11px] font-bold text-muted tabular-nums">
-        {view.trumpCard && (
-          <span className="flex items-center gap-1">
-            <PlayingCard suit={view.trumpCard.suit} rank={uiRank(view.trumpCard)} width={22} /> козырь
-          </span>
-        )}
-        <span>Очки в раздаче: мы {view.points[0]} · они {view.points[1]}</span>
-        {view.eggsCarry > 0 && <span className="text-accent">яйца +{view.eggsCarry}</span>}
-      </div>
-      <div className="mt-1">
+
+      <p className="text-center text-[11px] font-bold text-muted tabular-nums">
+        Очки: мы {view.points[0]} · они {view.points[1]}
+        {view.hiddenTrumpSuit && <span className="text-accent"> · новый козырь {SUIT_SYMBOL[view.hiddenTrumpSuit]}</span>}
+      </p>
+      <div className="mt-1 flex flex-col items-center gap-2">
         <StatusLine error={game.error} text={status} />
+        <div className="flex min-h-11 flex-wrap justify-center gap-2">
+          {leading && (
+            <Button className="h-11" icon={<Swords className="size-4" />} disabled={!canLead} onClick={() => game.act({ type: 'lead', cards: sel })}>
+              Ходить{sel.length > 1 ? ` (${sel.length})` : ''}
+            </Button>
+          )}
+          {answering && (
+            <>
+              <Button className="h-11" icon={<Shield className="size-4" />} disabled={!canBeat} onClick={() => game.act({ type: 'beat', cards: sel })}>
+                Бить
+              </Button>
+              <Button variant="secondary" className="h-11" disabled={sel.length !== view.need} onClick={() => game.act({ type: 'discard', cards: sel })}>
+                Сбросить
+              </Button>
+            </>
+          )}
+          {view.canClaimFour && !hold && (
+            <Button className="h-11" icon={<Zap className="size-4" />} onClick={() => game.act({ type: 'lead', cards: view.hand })}>
+              4 масти — вне очереди
+            </Button>
+          )}
+        </div>
       </div>
       <Hand
         cards={hand}
         fourColor={fourColor}
-        dim={myTurn}
-        playable={(c) => myTurn && view.legal.some((x) => same(x, c))}
-        onTap={(c) => (myTurn ? game.act({ type: 'play', card: c }) : haptic.notify('warning'))}
+        dim={false}
+        playable={() => myTurn}
+        selected={(c) => sel.some((x) => same(x, c))}
+        onTap={onTap}
       />
 
       <ResultModal
-        open={dealOver}
-        icon={<ArrowRight className="size-7" />}
-        title={view.lastDeal?.eggs ? 'Яйца — 60 : 60' : (view.lastDeal?.points[0] ?? 0) > 60 ? 'Раздача ваша!' : 'Раздача за соперниками'}
-        subtitle={`Очки: мы ${view.lastDeal?.points[0]} · они ${view.lastDeal?.points[1]}`}
-        primary={{ label: 'Следующая раздача', onClick: game.nextDeal, icon: <ArrowRight className="size-4" /> }}
-      >
-        <DealTable view={view} />
-      </ResultModal>
-      <ResultModal
-        open={finished && !hold}
-        icon={<Trophy className="size-7" />}
-        title={won ? 'Победа! Соперники — козлы 🐐' : 'Вы — козлы 🐐'}
-        subtitle={`Итог по штрафным очкам: мы ${view.penalties[0]} · они ${view.penalties[1]}`}
-        primary={{ label: 'Ещё раз', onClick: game.restart }}
+        open={over}
+        icon={won ? <Trophy className="size-7" /> : <ArrowRight className="size-7" />}
+        title={view.result?.winner === null ? 'Ничья — 60 : 60' : won ? 'Победа вашей команды!' : 'Победа соперников'}
+        subtitle={`Очки: мы ${view.result?.points[0]} · они ${view.result?.points[1]}`}
+        primary={{ label: 'Следующая игра', onClick: game.nextDeal, icon: <ArrowRight className="size-4" /> }}
         secondary={{ label: 'Меню', onClick: () => navigate('/bot/kozel') }}
       >
-        <DealTable view={view} />
+        <div className="mt-4 space-y-1 text-sm">
+          <div className="flex justify-between rounded-xl bg-surface px-3 py-1.5 tabular-nums">
+            <span className="text-muted">Счёт игр</span>
+            <span className="font-bold">Мы {view.series.wins[0]} : {view.series.wins[1]} Они{view.series.draws ? ` · ничьих ${view.series.draws}` : ''}</span>
+          </div>
+          {view.result && (
+            <p className="text-xs text-muted">Следующую игру начинает {view.result.lastTaker === ME ? 'вы' : NAMES[view.result.lastTaker]} — забравший последние карты.</p>
+          )}
+        </div>
       </ResultModal>
-    </div>
-  );
-}
-
-function DealTable({ view }: { view: kozel.KozelView }) {
-  const d = view.lastDeal;
-  if (!d) return null;
-  const row = (label: string, a: number | string, b: number | string, strong?: boolean) => (
-    <div className={cx('grid grid-cols-3 rounded-xl bg-surface px-3 py-1.5 text-sm tabular-nums', strong && 'font-bold')}>
-      <span className="text-left text-muted">{label}</span>
-      <span>{a}</span>
-      <span>{b}</span>
-    </div>
-  );
-  return (
-    <div className="mt-4 space-y-1">
-      <div className="grid grid-cols-3 px-3 text-xs font-bold text-muted">
-        <span />
-        <span>Мы</span>
-        <span>Они</span>
-      </div>
-      {row('Очки', d.points[0], d.points[1])}
-      {row('Взятки', d.tricks[0], d.tricks[1])}
-      {row('Штраф', d.penalty[0] ? `+${d.penalty[0]}` : '—', d.penalty[1] ? `+${d.penalty[1]}` : '—')}
-      {row('Всего', `${view.penalties[0]} / 12`, `${view.penalties[1]} / 12`, true)}
     </div>
   );
 }

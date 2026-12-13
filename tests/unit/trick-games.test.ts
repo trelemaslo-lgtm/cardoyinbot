@@ -4,77 +4,107 @@ import { createRng, g108, kozel, thousand, type Card } from '@card-arena/game-en
 const c = (rank: number, suit: Card['suit']): Card => ({ rank: rank as Card['rank'], suit });
 
 describe('Козёл', () => {
-  it('deals 9 cards to each of 4 players, clubs trump by default', () => {
+  const st = (over: Partial<kozel.KozelState>): kozel.KozelState => ({ ...kozel.newGame({ seed: 7 }), ...over });
+
+  it('deals 4 cards each, 20 in the stock; the face-up trump sets the trump suit', () => {
     const s = kozel.newGame({ seed: 1 });
-    expect(s.hands.map((h) => h.length)).toEqual([9, 9, 9, 9]);
-    expect(s.trump).toBe('clubs');
-    expect(new Set(s.hands.flat().map((x) => `${x.rank}${x.suit}`)).size).toBe(36);
+    expect(s.hands.map((h) => h.length)).toEqual([4, 4, 4, 4]);
+    expect(s.stock).toHaveLength(20);
+    expect(s.trump).toBe(kozel.openTrump(s)!.suit);
+    expect(new Set([...s.hands.flat(), ...s.stock].map((x) => `${x.rank}${x.suit}`)).size).toBe(36);
   });
 
-  it('jacks are the top trumps in fixed order and belong to the trump suit', () => {
-    const t = 'hearts';
-    const trick = (cards: Card[]) => kozel.trickWinner(cards.map((card, seat) => ({ seat, card })), t);
-    expect(trick([c(14, 'hearts'), c(11, 'diamonds'), c(10, 'hearts'), c(6, 'hearts')])).toBe(1);
-    expect(trick([c(11, 'diamonds'), c(11, 'clubs'), c(11, 'spades'), c(11, 'hearts')])).toBe(1);
-    // A jack led counts as trump, so plain spades do not follow it.
-    expect(trick([c(11, 'spades'), c(14, 'spades'), c(6, 'spades'), c(7, 'spades')])).toBe(0);
-    // 10 beats K in a plain suit, an off-suit card never wins.
-    expect(trick([c(13, 'spades'), c(10, 'spades'), c(14, 'diamonds'), c(9, 'spades')])).toBe(1);
+  it('beats card for card: higher of the suit or a trump; A > 10 > K', () => {
+    const t = 'clubs';
+    expect(kozel.beatsCard(c(10, 'hearts'), c(13, 'hearts'), t)).toBe(true);
+    expect(kozel.beatsCard(c(13, 'hearts'), c(10, 'hearts'), t)).toBe(false);
+    expect(kozel.beatsCard(c(6, 'clubs'), c(14, 'hearts'), t)).toBe(true);
+    expect(kozel.beatsCard(c(14, 'spades'), c(6, 'hearts'), t)).toBe(false);
+    expect(kozel.beatsSet([c(6, 'clubs'), c(14, 'hearts')], [c(10, 'hearts'), c(9, 'hearts')], t)).toBe(true);
+    expect(kozel.beatsSet([c(11, 'hearts'), c(14, 'hearts')], [c(10, 'hearts'), c(9, 'hearts')], t)).toBe(true);
+    expect(kozel.beatsSet([c(9, 'hearts'), c(14, 'hearts')], [c(10, 'hearts'), c(13, 'hearts')], t)).toBe(false);
   });
 
-  it('forces following the led suit, jacks included in trumps', () => {
-    const s = kozel.newGame({ seed: 2 });
-    const st: kozel.KozelState = {
-      ...s,
+  it('plays the example round: P1 leads, P2 gives up, P3 beats, P4 gives up → P3 takes all and leads', () => {
+    let s = st({
       trump: 'clubs',
-      turn: 1,
-      trick: [{ seat: 0, card: c(6, 'clubs') }],
-      hands: [s.hands[0]!.slice(1), [c(11, 'hearts'), c(14, 'spades'), c(9, 'spades')], s.hands[2]!, s.hands[3]!],
-    };
-    expect(kozel.legalCards(st, 1)).toEqual([c(11, 'hearts')]);
-    expect(() => kozel.applyAction(st, { type: 'play', player: 1, card: c(14, 'spades') })).toThrow(kozel.KozelError);
+      leader: 0,
+      turn: 0,
+      hands: [
+        [c(10, 'hearts'), c(6, 'spades'), c(7, 'spades'), c(8, 'spades')],
+        [c(6, 'hearts'), c(7, 'diamonds'), c(8, 'diamonds'), c(9, 'diamonds')],
+        [c(14, 'hearts'), c(6, 'diamonds'), c(9, 'spades'), c(10, 'spades')],
+        [c(13, 'hearts'), c(11, 'diamonds'), c(12, 'diamonds'), c(13, 'diamonds')],
+      ],
+    });
+    s = kozel.applyAction(s, { type: 'lead', player: 0, cards: [c(10, 'hearts')] });
+    expect(() => kozel.applyAction(s, { type: 'beat', player: 1, cards: [c(6, 'hearts')] })).toThrow(kozel.KozelError);
+    s = kozel.applyAction(s, { type: 'discard', player: 1, cards: [c(7, 'diamonds')] });
+    s = kozel.applyAction(s, { type: 'beat', player: 2, cards: [c(14, 'hearts')] });
+    expect(() => kozel.applyAction(s, { type: 'beat', player: 3, cards: [c(13, 'hearts')] })).toThrow(kozel.KozelError);
+    s = kozel.applyAction(s, { type: 'discard', player: 3, cards: [c(13, 'diamonds')] });
+    expect(s.leader).toBe(2);
+    expect(s.points).toEqual([10 + 11 + 4, 0]);
+    expect(s.hands.map((h) => h.length)).toEqual([4, 4, 4, 4]); // refilled from the stock
+    expect(s.stock).toHaveLength(16);
   });
 
-  it('scores deals: 2 / 4 / 6 penalty and 60:60 eggs', () => {
-    const s = kozel.newGame({ seed: 3 });
-    const done = (points: [number, number], tricks: [number, number]) => {
-      const last: kozel.KozelState = {
-        ...s,
-        hands: [[c(9, 'spades')], [c(6, 'spades')], [c(7, 'spades')], [c(8, 'spades')]], // seat 0 takes the last (pointless) trick
-        turn: 0,
-        points: [points[0], points[1]],
-        tricks,
-      };
-      let x = last;
-      for (let i = 0; i < 4; i++) x = kozel.applyAction(x, { type: 'play', player: i, card: x.hands[i]![0]! });
-      return x.lastDeal!;
-    };
-    expect(done([70, 50], [5, 3]).penalty).toEqual([0, 2]);
-    expect(done([95, 25], [6, 2]).penalty).toEqual([0, 4]);
-    expect(done([120, 0], [8, 0]).penalty).toEqual([0, 6]);
-    expect(done([20, 100], [2, 6]).penalty).toEqual([4, 0]);
-    const eggs = done([60, 60], [4, 4]);
-    expect(eggs.eggs).toBe(true);
-    expect(eggs.penalty).toEqual([0, 0]);
+  it('several cards must be of one suit and every answer has the same count', () => {
+    const s = st({ trump: 'clubs', leader: 0, turn: 0, hands: [[c(6, 'hearts'), c(7, 'hearts'), c(8, 'spades'), c(9, 'spades')], [c(6, 'clubs'), c(7, 'clubs'), c(8, 'diamonds'), c(9, 'diamonds')], [c(10, 'diamonds'), c(11, 'diamonds'), c(12, 'diamonds'), c(13, 'diamonds')], [c(14, 'diamonds'), c(10, 'spades'), c(11, 'spades'), c(12, 'spades')]] });
+    expect(() => kozel.applyAction(s, { type: 'lead', player: 0, cards: [c(6, 'hearts'), c(8, 'spades')] })).toThrow(kozel.KozelError);
+    const l = kozel.applyAction(s, { type: 'lead', player: 0, cards: [c(6, 'hearts'), c(7, 'hearts')] });
+    expect(() => kozel.applyAction(l, { type: 'discard', player: 1, cards: [c(8, 'diamonds')] })).toThrow(kozel.KozelError);
+    const b = kozel.applyAction(l, { type: 'beat', player: 1, cards: [c(6, 'clubs'), c(7, 'clubs')] });
+    expect(b.winning).toBe(1);
   });
 
-  it('bots finish whole games with every card accounted for', () => {
-    for (let g = 0; g < 200; g++) {
-      let s = kozel.newGame({ seed: g, rules: { trumpMode: g % 2 ? 'dealt' : 'clubs', mustTrump: g % 3 === 0 } });
+  it('four of a suit may be led out of turn; the earlier player in turn order has priority', () => {
+    const four = (suit: Card['suit']) => [c(6, suit), c(7, suit), c(8, suit), c(9, suit)];
+    const s = st({ leader: 0, turn: 0, hands: [[c(14, 'hearts'), c(6, 'clubs'), c(7, 'clubs'), c(8, 'hearts')], four('spades'), [c(10, 'hearts'), c(10, 'clubs'), c(11, 'hearts'), c(12, 'hearts')], four('diamonds')] });
+    expect(kozel.outOfTurnClaimant(s)).toBe(1);
+    expect(() => kozel.applyAction(s, { type: 'lead', player: 3, cards: four('diamonds') })).toThrow(kozel.KozelError);
+    const r = kozel.applyAction(s, { type: 'lead', player: 1, cards: four('spades') });
+    expect(r.leader).toBe(1);
+    expect(r.turn).toBe(2);
+  });
+
+  it('after the face-up trump is drawn, the hidden bottom card becomes the trump', () => {
+    const s = st({
+      trump: 'clubs',
+      leader: 0,
+      turn: 0,
+      hands: [[c(6, 'hearts')], [c(7, 'hearts')], [c(8, 'hearts')], [c(9, 'hearts')]],
+      stock: [c(10, 'spades'), c(11, 'spades'), c(14, 'clubs'), c(6, 'diamonds')],
+    });
+    let x = s;
+    x = kozel.applyAction(x, { type: 'lead', player: 0, cards: [c(6, 'hearts')] });
+    for (const p of [1, 2, 3]) x = kozel.applyAction(x, { type: 'beat', player: p, cards: [x.hands[p]![0]!] });
+    expect(x.trump).toBe('diamonds');
+    expect(x.hiddenTrumpSuit).toBe('diamonds');
+    expect(x.leader).toBe(3);
+    expect(x.hands[2]!.some((h) => h.rank === 6 && h.suit === 'diamonds')).toBe(true);
+  });
+
+  it('bots play full games: 120 points, 61 wins, last taker leads the next game', () => {
+    let wins = 0;
+    for (let g = 0; g < 400; g++) {
+      let s = kozel.newGame({ seed: g });
       const rng = createRng(g + 99);
       let steps = 0;
-      while (s.phase !== 'finished') {
-        if (s.phase === 'dealOver') {
-          s = kozel.applyAction(s, { type: 'nextDeal', player: 0 });
-          continue;
-        }
-        const a = kozel.chooseBotAction(s, s.turn, g % 2 ? 'easy' : 'normal', rng)!;
+      while (s.phase === 'playing') {
+        const actor = s.plays.length ? s.turn : (kozel.outOfTurnClaimant(s) ?? s.leader);
+        const a = kozel.chooseBotAction(s, actor, actor % 2 ? 'easy' : 'normal', rng)!;
+        expect(a).not.toBeNull();
         s = kozel.applyAction(s, a);
-        if (s.phase !== 'playing') expect(s.lastDeal!.points[0] + s.lastDeal!.points[1]).toBe(120);
-        expect(++steps).toBeLessThan(5000);
+        expect(++steps).toBeLessThan(200);
       }
-      expect(Math.max(...s.penalties)).toBeGreaterThanOrEqual(12);
+      expect(s.points[0] + s.points[1]).toBe(120);
+      if (s.result!.winner === 0) wins++;
+      const n = kozel.applyAction(s, { type: 'nextGame', player: 0 });
+      expect(n.leader).toBe(s.result!.lastTaker);
+      expect(n.series.wins[0] + n.series.wins[1] + n.series.draws).toBe(1);
     }
+    expect(wins / 400).toBeGreaterThan(0.55);
   });
 });
 

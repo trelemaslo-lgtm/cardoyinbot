@@ -32,7 +32,8 @@ Each phase ends with a working, tested project.
 
 - ✅ Engines in `packages/game-engines/src/{kozel,g108,thousand}`. Each file's header documents the exact
   variant it implements, and the same text is shown to players before a game. Options:
-  - Козёл: trump suit, obligatory trumping
+  - Козёл: CARD ARENA house rules (4-card hands with a stock, open/hidden trump, multi-card leads,
+    beat-or-discard, four-of-a-suit out of turn)
   - 108: exact-108 reset
   - Тысяча: bid step, barrel, bolts, 555
 - ✅ Bots and the play-vs-bots mode: `/bot/kozel`, `/bot/108` and `/bot/1000`, with team seating for Козёл
