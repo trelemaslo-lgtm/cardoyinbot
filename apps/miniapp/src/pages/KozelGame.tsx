@@ -12,7 +12,7 @@ import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
 import { useMe } from '../state/session';
 
-const pen = (n: number) => (n ? `−${n}` : '0');
+const pen = (n: number | undefined) => (n ? `−${n}` : '0');
 const NAMES = ['Вы', BOT_NAMES[0]!, BOT_NAMES[1]!, BOT_NAMES[2]!];
 const SUIT_ORDER = ['spades', 'hearts', 'clubs', 'diamonds'] as const;
 
