@@ -5,7 +5,7 @@ Order: bot → database → API Worker → Mini App → bot Worker + webhook. Yo
 
 ## 1. Create the bot and the Mini App (Telegram)
 
-1. In **@BotFather**: `/newbot` → note the **bot token** and the username (e.g. `CardArenaBot`).
+1. In **@BotFather**: `/newbot` → note the **bot token** and the username (this project: `cardoyinbot`).
 2. `/newapp` → choose the bot, set a title and photo, and set the Web App URL to your Pages URL from
    step 4 (you can edit it later with `/myapps`). Choose a **short name**, e.g. `play`.
    The app is then reachable at `https://t.me/<bot>/<short_name>`; invite links add `?startapp=room_ABC123`.

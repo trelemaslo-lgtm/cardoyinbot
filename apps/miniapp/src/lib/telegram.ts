@@ -134,7 +134,7 @@ export function openTelegramLink(url: string) {
   else window.open(url, '_blank', 'noopener');
 }
 
-const BOT = (import.meta.env.VITE_BOT_USERNAME as string | undefined) ?? 'CardArenaBot';
+const BOT = (import.meta.env.VITE_BOT_USERNAME as string | undefined) ?? 'cardoyinbot';
 const APP = (import.meta.env.VITE_MINIAPP_SHORT_NAME as string | undefined) ?? 'play';
 
 export function miniAppLink(startParam?: string) {
