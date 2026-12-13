@@ -126,7 +126,12 @@ export class GameRoom extends DurableObject<Env> {
 
   private openSocket(req: Request): Response {
     if (req.headers.get('upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
-    const player = JSON.parse(req.headers.get('x-player') ?? 'null') as { id: string; name: string; photo: string | null; level: number; rating: number } | null;
+    let player: { id: string; name: string; photo: string | null; level: number; rating: number } | null = null;
+    try {
+      player = JSON.parse(decodeURIComponent(req.headers.get('x-player') ?? 'null'));
+    } catch {
+      player = null;
+    }
     if (!player) return new Response('forbidden', { status: 403 });
     const r = this.room!;
     let seat = r.seats.findIndex((s) => s.userId === player.id);

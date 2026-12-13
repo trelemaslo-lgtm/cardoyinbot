@@ -270,7 +270,8 @@ export function createApp() {
     }
     if (t.room !== code) return fail(c, 401, 'unauthorized', 'ticket for another room');
     const fwd = new Request('https://room/ws', c.req.raw);
-    fwd.headers.set('x-player', JSON.stringify({ id: t.sub, name: t.name, photo: t.photo, level: t.level, rating: t.rating }));
+    // Header values must be ASCII: names are often Cyrillic, so the JSON is percent-encoded.
+    fwd.headers.set('x-player', encodeURIComponent(JSON.stringify({ id: t.sub, name: t.name, photo: t.photo, level: t.level, rating: t.rating })));
     return roomStub(c, code).fetch(fwd);
   });
 
