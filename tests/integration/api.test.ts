@@ -146,4 +146,15 @@ describe('API worker', () => {
     expect(res.status).toBe(503);
     expect(await res.text()).not.toContain('short');
   });
+
+  it('health flags a malformed SUPABASE_URL by name only', async () => {
+    const bad = 'pnpm exec wrangler secret put SUPABASE_URL';
+    const res = await createApp().request('/v1/health', {}, { ...env, SUPABASE_URL: bad });
+    expect(res.status).toBe(503);
+    const text = await res.text();
+    expect(text).toContain('SUPABASE_URL');
+    expect(text).not.toContain('pnpm exec');
+    const ok = await createApp().request('/v1/health', {}, env);
+    expect(ok.status).toBe(200);
+  });
 });

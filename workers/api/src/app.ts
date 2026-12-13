@@ -94,8 +94,11 @@ export function createApp() {
 
   app.get('/v1/health', (c) => {
     const problems = configProblems(c.env);
-    // Only report *whether* config is complete; never echo values.
-    return c.json({ ok: problems.length === 0, service: 'card-arena-api', configured: problems.length === 0 }, problems.length ? 503 : 200);
+    // Report only the NAMES of missing/malformed settings; never echo values.
+    return c.json(
+      { ok: problems.length === 0, service: 'card-arena-api', configured: problems.length === 0, problems },
+      problems.length ? 503 : 200,
+    );
   });
 
   // --- Auth: verify Telegram initData (never initDataUnsafe), upsert user, issue session.

@@ -19,10 +19,12 @@ export interface Env {
 
 const REQUIRED_SECRETS = ['TELEGRAM_BOT_TOKEN', 'SESSION_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'] as const;
 
-/** Returns the names of missing/weak configuration values (never their contents). */
+/** Returns the names of missing/malformed configuration values (never their contents). */
 export function configProblems(env: Env): string[] {
   const problems: string[] = REQUIRED_SECRETS.filter((k) => !env[k]);
   if (env.SESSION_SECRET && env.SESSION_SECRET.length < 32) problems.push('SESSION_SECRET (too short, need 32+ chars)');
   if (env.TELEGRAM_BOT_TOKEN && !/^\d+:[\w-]{30,}$/.test(env.TELEGRAM_BOT_TOKEN)) problems.push('TELEGRAM_BOT_TOKEN (bad format)');
+  if (env.SUPABASE_URL && !/^https?:\/\/[^\s/]+\/?$/.test(env.SUPABASE_URL)) problems.push('SUPABASE_URL (must look like https://<project>.supabase.co)');
+  if (env.SUPABASE_SERVICE_ROLE_KEY && /\s/.test(env.SUPABASE_SERVICE_ROLE_KEY)) problems.push('SUPABASE_SERVICE_ROLE_KEY (contains spaces)');
   return problems;
 }
