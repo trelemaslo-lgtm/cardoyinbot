@@ -15,6 +15,11 @@ export interface Env {
   // bindings (optional so local tests / misconfigured envs fail open to the in-memory limiter)
   RATE_LIMITER?: RateLimit;
   AUTH_RATE_LIMITER?: RateLimit;
+  // Durable Objects (optional in unit tests)
+  ROOMS?: DurableObjectNamespace;
+  MATCHMAKER?: DurableObjectNamespace;
+  BOT_USERNAME?: string;
+  MINIAPP_SHORT_NAME?: string;
 }
 
 const REQUIRED_SECRETS = ['TELEGRAM_BOT_TOKEN', 'SESSION_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'] as const;

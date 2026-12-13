@@ -6,15 +6,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Button, cx, Glass } from '../components/ui';
 import { key, same, SUIT_NAME, SUIT_SYMBOL, uiRank } from '../game/cards';
-import { Hand, ResultModal, SeatBadge, StatusLine, TableHeader } from '../game/parts';
-import { BOT_NAMES, ME, useLocalGame, type LocalGameSpec } from '../game/useLocalGame';
+import { Hand, NextHint, ResultModal, SeatBadge, StatusLine, TableHeader } from '../game/parts';
+import { BOT_NAMES, ME, useLocalGame, type LocalGameSpec, type TableProps } from '../game/useLocalGame';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
 import { useMe } from '../state/session';
 
 const SUITS: Suit[] = ['spades', 'hearts', 'clubs', 'diamonds'];
 
-function errorText(e: unknown): string {
+export function errorText(e: unknown): string {
   if (!(e instanceof g108.G108Error)) return 'Так нельзя';
   switch (e.code) {
     case 'does_not_match': return 'Нужна карта той же масти или того же достоинства (или дама)';
@@ -38,10 +38,7 @@ function eventText(e: g108.G108View['lastEvent']): string | null {
 }
 
 export function G108GamePage() {
-  const me = useMe();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
-  const fourColor = me.settings.fourColorSuits;
   const n = Math.min(5, Math.max(1, Number(params.get('n')) || 2));
   const level: g108.G108BotLevel = params.get('level') === 'easy' ? 'easy' : 'normal';
   const exactReset = params.get('reset') === 'half' ? 'half' : 'zero';
@@ -63,6 +60,13 @@ export function G108GamePage() {
     [],
   );
   const game = useLocalGame(spec);
+  return <G108Table game={game} me={ME} names={names} exitTo="/bot/108" />;
+}
+
+export function G108Table({ game, me: ME, names, exitTo, online }: TableProps<g108.G108View, g108.G108Action>) {
+  const me = useMe();
+  const navigate = useNavigate();
+  const fourColor = me.settings.fourColorSuits;
   const { view, hold, thinking } = game;
   const [queen, setQueen] = useState<Card | null>(null);
   const myTurn = view.phase === 'playing' && view.turn === ME;
@@ -106,11 +110,11 @@ export function G108GamePage() {
   })();
 
   const bubbleSeat = view.lastEvent?.seat ?? null;
-  const others = names.map((_, i) => i).filter((i) => i !== ME);
+  const others = names.map((_, i) => (ME + 1 + i) % names.length).slice(0, names.length - 1);
 
   return (
     <div className="relative mx-auto flex h-dvh max-w-lg flex-col overflow-hidden px-3">
-      <TableHeader title={`108 · до ${view.rules.target} очков`} exitTo="/bot/108" right={<span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums">Вы: {view.players[ME]!.score}</span>} />
+      <TableHeader title={`108 · до ${view.rules.target} очков`} exitTo={exitTo} right={<span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums">Вы: {view.players[ME]!.score}</span>} />
       <div className="mt-3 flex flex-wrap justify-center gap-x-1 gap-y-3">
         {others.map((s) => (
           <SeatBadge
@@ -216,25 +220,26 @@ export function G108GamePage() {
         open={view.phase === 'roundOver' && !hold}
         icon={<ArrowRight className="size-7" />}
         title={view.lastRound?.winner === ME ? 'Вы закончили первым!' : `Кон за: ${names[view.lastRound?.winner ?? 0]}`}
-        primary={{ label: 'Следующий кон', onClick: game.nextDeal, icon: <ArrowRight className="size-4" /> }}
+        primary={{ label: online ? `Готов${online.nextVotes.includes(ME) ? ' ✓' : ''}` : 'Следующий кон', onClick: game.nextDeal, icon: <ArrowRight className="size-4" /> }}
       >
-        <ScoreTable view={view} names={names} />
+        <ScoreTable view={view} names={names} me={ME} />
+        {online && <NextHint online={online} />}
       </ResultModal>
       <ResultModal
-        open={finished && !hold}
+        open={finished && !hold && !online}
         icon={<Trophy className="size-7" />}
         title={won ? 'Победа!' : `Победил ${names[view.winner ?? 0]}`}
         subtitle={won ? 'Все соперники перебрали 108' : view.players[ME]!.out ? 'Вы перебрали 108' : undefined}
         primary={{ label: 'Ещё раз', onClick: game.restart }}
-        secondary={{ label: 'Меню', onClick: () => navigate('/bot/108') }}
+        secondary={{ label: 'Меню', onClick: () => navigate(exitTo) }}
       >
-        <ScoreTable view={view} names={names} />
+        <ScoreTable view={view} names={names} me={ME} />
       </ResultModal>
     </div>
   );
 }
 
-function ScoreTable({ view, names }: { view: g108.G108View; names: string[] }) {
+function ScoreTable({ view, names, me: ME }: { view: g108.G108View; names: string[]; me: number }) {
   const r = view.lastRound;
   return (
     <div className="mt-4 space-y-1 text-sm">

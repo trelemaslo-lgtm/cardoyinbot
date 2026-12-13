@@ -1,15 +1,29 @@
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
-import { Bot, Crown, Hand, Layers, RotateCcw, Shield, Swords } from 'lucide-react';
+import { Crown, Hand, Layers, RotateCcw, Shield, Swords } from 'lucide-react';
 import { PlayingCard } from '@card-arena/ui';
-import type { Card } from '@card-arena/game-engines';
+import type { Card, durak } from '@card-arena/game-engines';
 import type { CardSkin } from '@card-arena/shared-types';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, cx } from '../components/ui';
 import { haptic } from '../lib/telegram';
 import { key, same, sortHand, SUIT_NAME, SUIT_SYMBOL, uiRank } from './cards';
-import { HUMAN, type useBotGame } from './useBotGame';
+import type { Bubble } from './useBotGame';
+import { SeatIcon } from './parts';
 
-type Game = ReturnType<typeof useBotGame>;
+/** What the Durak table needs: the local bot game or an online room provide the same shape. */
+export interface DurakGame {
+  view: durak.DurakView;
+  names: string[];
+  bubbles: Record<number, Bubble>;
+  thinking: number | null;
+  error: string | null;
+  attack: (card: Card) => void;
+  defend: (attackIndex: number, card: Card) => void;
+  transfer: (card: Card) => void;
+  take: () => void;
+  pass: () => void;
+}
+type Game = DurakGame;
 
 const TABLE_W = 54;
 const HAND_W = 64;
@@ -46,7 +60,7 @@ function Opponent({ game, seat }: { game: Game; seat: number }) {
           p.out && 'opacity-50',
         )}
       >
-        <Bot className="size-5 text-accent" />
+        <SeatIcon name={names[seat]!} className="size-5 text-accent" />
       </div>
       <span className="mt-1 max-w-full truncate text-xs font-bold">{names[seat]}</span>
       <div className="mt-0.5 flex h-5 items-center">
@@ -97,14 +111,14 @@ function DeckPile({ game, skin }: { game: Game; skin: CardSkin }) {
 function statusText(game: Game): string {
   const { view, names, thinking } = game;
   if (view.phase === 'finished') return '';
-  if (view.players[HUMAN]!.out) return 'Вы вышли из игры — доигрывают остальные';
+  if (view.players[view.me]!.out) return 'Вы вышли из игры — доигрывают остальные';
   const l = view.legal;
-  if (view.defender === HUMAN) {
+  if (view.defender === view.me) {
     if (view.taking) return 'Вы берёте — соперники подкидывают';
     if (l.canTake) return view.legal.transfer.length ? 'Отбивайтесь, переводите или берите' : 'Отбивайтесь или берите';
     return 'Вы отбились — ждём соперников';
   }
-  if (view.attacker === HUMAN && view.table.length === 0) return 'Ваш ход — выберите карту';
+  if (view.attacker === view.me && view.table.length === 0) return 'Ваш ход — выберите карту';
   if (l.canPass) {
     const allCovered = view.table.every((t) => t.defense);
     if (view.taking) return 'Соперник берёт — подкиньте или нажмите «Пас»';
@@ -152,7 +166,7 @@ export function DurakTable({ game, skin, fourColor }: { game: Game; skin: CardSk
     }
   };
 
-  const others = view.players.map((_, i) => i).filter((i) => i !== HUMAN);
+  const others = view.players.map((_, i) => (view.me + 1 + i) % view.players.length).slice(0, view.players.length - 1);
   const myTurnToAct = l.attack.length > 0 || l.defend.length > 0 || l.transfer.length > 0 || l.canTake || l.canPass;
   const passLabel = view.taking ? 'Пас' : view.table.length > 0 && view.table.every((t) => t.defense) ? 'Бито' : 'Пас';
 

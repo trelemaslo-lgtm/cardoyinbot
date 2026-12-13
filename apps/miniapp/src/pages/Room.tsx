@@ -1,0 +1,517 @@
+import type { durak, g108, kozel, thousand } from '@card-arena/game-engines';
+import { durak as D, g108 as G, kozel as K, thousand as T } from '@card-arena/game-engines';
+import { EMOTES, GAMES, type FriendEntry, type PlayerResult, type RoomInfo } from '@card-arena/shared-types';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Bot, Check, Copy, Crown, Loader2, LogOut, Plus, RotateCcw, Send, Smile, Trophy, UserPlus, Users, WifiOff, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Navigate, useNavigate, useParams } from 'react-router';
+import { Avatar } from '../components/Avatar';
+import { Badge, Button, cx, Glass } from '../components/ui';
+import { DurakTable, type DurakGame } from '../game/DurakTable';
+import { HumanNames, ResultModal } from '../game/parts';
+import { bubbleFor, errorText as durakErrorText } from '../game/useBotGame';
+import type { TableGame } from '../game/useLocalGame';
+import { useOnlineRoom, type GameFrame, type OnlineRoom } from '../game/useOnlineRoom';
+import { api } from '../lib/api';
+import { haptic, shareInvite } from '../lib/telegram';
+import { sfx } from '../lib/sound';
+import { useMe } from '../state/session';
+import { errorText as g108ErrorText, G108Table } from './G108Game';
+import { errorText as kozelErrorText, KozelTable } from './KozelGame';
+import { errorText as thousandErrorText, ThousandTable } from './ThousandGame';
+
+export const LAST_ROOM_KEY = 'ca:lastRoom';
+
+const GAME = Object.fromEntries(GAMES.map((g) => [g.id, g]));
+
+export function RoomPage() {
+  const { code = '' } = useParams();
+  if (!/^[A-Z0-9]{6}$/.test(code)) return <Navigate to="/play" replace />;
+  return <Room key={code} code={code} />;
+}
+
+function Room({ code }: { code: string }) {
+  const r = useOnlineRoom(code);
+  const navigate = useNavigate();
+  const { room, you, frame } = r;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAST_ROOM_KEY, code);
+    } catch {
+      /* private mode */
+    }
+  }, [code]);
+
+  const leave = () => {
+    r.send({ t: 'leave' });
+    try {
+      localStorage.removeItem(LAST_ROOM_KEY);
+    } catch {
+      /* ignore */
+    }
+    navigate('/play');
+  };
+
+  if (r.fatal) {
+    return (
+      <Centered>
+        <WifiOff className="size-10 text-muted" />
+        <p className="mt-3 text-lg font-bold">{r.fatal}</p>
+        <Button className="mt-5" onClick={() => navigate('/play')}>К играм</Button>
+      </Centered>
+    );
+  }
+  if (!room || you === null || (room.status !== 'lobby' && !frame)) {
+    return (
+      <Centered>
+        <Loader2 className="size-8 animate-spin text-accent" />
+        <p className="mt-3 text-sm text-muted">Подключаемся к комнате {code}…</p>
+      </Centered>
+    );
+  }
+
+  return (
+    <>
+      {r.conn !== 'open' && (
+        <div className="safe-top fixed inset-x-0 top-0 z-[60] flex justify-center pt-1">
+          <span className="flex items-center gap-1.5 rounded-full bg-danger px-3 py-1 text-xs font-bold text-white shadow">
+            <Loader2 className="size-3 animate-spin" /> Переподключение…
+          </span>
+        </div>
+      )}
+      {room.status === 'lobby' ? (
+        <Lobby r={r} room={room} you={you} onLeave={leave} />
+      ) : (
+        <OnlineGame r={r} room={room} you={you} frame={frame!} onLeave={leave} />
+      )}
+    </>
+  );
+}
+
+function Centered({ children }: { children: React.ReactNode }) {
+  return <div className="flex h-dvh flex-col items-center justify-center px-8 text-center">{children}</div>;
+}
+
+// ---------------------------------------------------------------- lobby
+
+function Lobby({ r, room, you, onLeave }: { r: OnlineRoom; room: RoomInfo; you: number; onLeave: () => void }) {
+  const me = useMe();
+  const info = GAME[room.game]!;
+  const isHost = room.hostId === me.user.id;
+  const mm = room.visibility === 'matchmaking';
+  const full = room.seats.every((s) => s.kind !== 'empty');
+  const humans = room.seats.filter((s) => s.kind === 'human').length;
+  const [since] = useState(Date.now());
+  const [now, setNow] = useState(Date.now());
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const waited = Math.floor((now - since) / 1000);
+  const canBots = mm ? waited >= 20 : isHost;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(room.code);
+      setCopied(true);
+      haptic.notify('success');
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard blocked */
+    }
+  };
+
+  return (
+    <div className="safe-top mx-auto flex min-h-dvh max-w-lg flex-col px-4 pb-8">
+      <div className="flex items-center justify-between pt-3">
+        <button type="button" onClick={onLeave} className="flex items-center gap-1 rounded-full px-2 py-1 text-sm font-bold text-muted">
+          <LogOut className="size-4" /> Выйти
+        </button>
+        <Badge tone="muted">{mm ? 'Быстрая игра' : 'Комната'}</Badge>
+      </div>
+
+      <Glass strong className="mt-3 p-5 text-center">
+        <p className="text-sm font-bold text-muted">
+          {info.title} · {info.variants.find((v) => v.id === room.variant)?.title ?? room.variant} · {room.maxPlayers} игр. · {room.turnSeconds} с/ход
+        </p>
+        {mm ? (
+          <div className="mt-3">
+            <Loader2 className="mx-auto size-8 animate-spin text-accent" />
+            <p className="mt-2 text-lg font-extrabold">Ищем соперников…</p>
+            <p className="text-sm text-muted tabular-nums">
+              {Math.floor(waited / 60)}:{String(waited % 60).padStart(2, '0')} · за столом {humans} из {room.maxPlayers}
+            </p>
+          </div>
+        ) : (
+          <>
+            <p className="mt-3 text-xs font-bold tracking-widest text-muted uppercase">Код комнаты</p>
+            <button type="button" onClick={copy} className="mx-auto mt-1 flex items-center gap-2 font-mono text-3xl font-extrabold tracking-[0.3em] text-accent">
+              {room.code}
+              {copied ? <Check className="size-5" /> : <Copy className="size-5 opacity-60" />}
+            </button>
+            <Button
+              className="mt-4"
+              block
+              icon={<Send className="size-4" />}
+              onClick={() => shareInvite(`room_${room.code}`, `Сыграем в ${info.title}? Комната ${room.code} 🃏`)}
+            >
+              Пригласить по ссылке
+            </Button>
+          </>
+        )}
+      </Glass>
+
+      <p className="mt-5 mb-2 text-sm font-bold text-muted">Игроки</p>
+      <div className="space-y-2">
+        {room.seats.map((s) => (
+          <Glass key={s.seat} className="flex items-center gap-3 px-4 py-2.5">
+            {s.kind === 'empty' ? (
+              <span className="grid size-10 place-items-center rounded-full border-2 border-dashed border-line text-muted">
+                <Plus className="size-4" />
+              </span>
+            ) : s.kind === 'bot' ? (
+              <span className="grid size-10 place-items-center rounded-full bg-surface-strong text-accent">
+                <Bot className="size-5" />
+              </span>
+            ) : (
+              <Avatar name={s.name} src={s.photoUrl} size={40} />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-1 truncate font-bold">
+                {s.kind === 'empty' ? <span className="text-muted">Свободно</span> : s.seat === you ? `${s.name} (вы)` : s.name}
+                {s.userId && s.userId === room.hostId && <Crown className="size-3.5 text-accent" />}
+              </p>
+              {s.kind === 'human' && (
+                <p className="text-xs text-muted tabular-nums">
+                  Ур. {s.level ?? 1} · рейтинг {s.rating ?? 1000}
+                  {!s.connected && ' · не в сети'}
+                </p>
+              )}
+              {s.kind === 'bot' && <p className="text-xs text-muted">Бот · игра без рейтинга</p>}
+              {room.game === 'kozel' && <p className="text-[11px] font-bold text-accent">Команда {s.seat % 2 === 0 ? 'A' : 'B'}</p>}
+            </div>
+            {s.kind === 'bot' && isHost && !mm && (
+              <button type="button" aria-label="Убрать бота" onClick={() => r.send({ t: 'removeBot', seat: s.seat })} className="grid size-9 place-items-center rounded-xl text-muted">
+                <X className="size-4" />
+              </button>
+            )}
+          </Glass>
+        ))}
+      </div>
+
+      {r.error && <p className="mt-3 text-center text-sm font-bold text-danger">{r.error.message}</p>}
+
+      <div className="mt-4 space-y-2">
+        {!full && canBots && (
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" icon={<Bot className="size-4" />} onClick={() => r.send({ t: 'addBot' })}>Бот</Button>
+            <Button variant="secondary" icon={<Users className="size-4" />} onClick={() => r.send({ t: 'fillBots' })}>Все боты</Button>
+          </div>
+        )}
+        {mm && !full && !canBots && <p className="text-center text-xs text-muted">Через {20 - waited} с можно будет добавить ботов</p>}
+        {!mm && (isHost ? (
+          <Button block disabled={!full} icon={<Trophy className="size-5" />} onClick={() => r.send({ t: 'start' })}>
+            {full ? 'Начать игру' : 'Ждём игроков…'}
+          </Button>
+        ) : (
+          <p className="text-center text-sm text-muted">Игру начнёт создатель комнаты</p>
+        ))}
+        {room.seats.some((s) => s.kind === 'bot') && <p className="text-center text-xs text-muted">С ботами игра идёт без рейтинга (опыт — половина).</p>}
+      </div>
+
+      {!mm && <InviteFriends code={room.code} seated={room.seats.map((s) => s.userId).filter((x): x is string => !!x)} />}
+    </div>
+  );
+}
+
+function InviteFriends({ code, seated }: { code: string; seated: string[] }) {
+  const [friends, setFriends] = useState<FriendEntry[] | null>(null);
+  const [sent, setSent] = useState<Record<string, 'sending' | 'sent' | 'failed'>>({});
+  useEffect(() => {
+    api.friends().then((f) => setFriends(f.friends)).catch(() => setFriends([]));
+  }, []);
+  if (!friends?.length) return null;
+  const invite = async (id: string) => {
+    setSent((s) => ({ ...s, [id]: 'sending' }));
+    try {
+      const res = await api.inviteFriend(code, id);
+      setSent((s) => ({ ...s, [id]: res.sent ? 'sent' : 'failed' }));
+    } catch {
+      setSent((s) => ({ ...s, [id]: 'failed' }));
+    }
+  };
+  return (
+    <>
+      <p className="mt-6 mb-2 text-sm font-bold text-muted">Позвать друзей</p>
+      <div className="space-y-2">
+        {friends.map((f) => {
+          const st = sent[f.id];
+          const here = seated.includes(f.id);
+          return (
+            <Glass key={f.id} className="flex items-center gap-3 px-4 py-2">
+              <Avatar name={f.firstName} src={f.photoUrl} size={34} />
+              <span className="min-w-0 flex-1 truncate font-bold">{f.firstName}</span>
+              {here ? (
+                <span className="text-xs font-bold text-accent">за столом</span>
+              ) : (
+                <Button variant="secondary" className="h-9 px-3 text-sm" loading={st === 'sending'} disabled={st === 'sent'} icon={st === 'sent' ? <Check className="size-4" /> : <UserPlus className="size-4" />} onClick={() => invite(f.id)}>
+                  {st === 'sent' ? 'Отправлено' : st === 'failed' ? 'Ещё раз' : 'Позвать'}
+                </Button>
+              )}
+            </Glass>
+          );
+        })}
+      </div>
+      {Object.values(sent).includes('failed') && (
+        <p className="mt-2 text-xs text-muted">Бот не смог написать другу — он должен хотя бы раз открыть бота. Отправьте ссылку-приглашение.</p>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- the table
+
+const ENGINE_ERRORS: Record<string, (code: string) => string> = {
+  durak: (c) => durakErrorText(c as durak.DurakErrorCode),
+  kozel: (c) => kozelErrorText(new K.KozelError(c as kozel.KozelErrorCode)),
+  game108: (c) => g108ErrorText(new G.G108Error(c as ConstructorParameters<typeof G.G108Error>[0])),
+  thousand: (c) => thousandErrorText(new T.ThousandError(c as ConstructorParameters<typeof T.ThousandError>[0])),
+};
+
+function errorFor(game: string, e: { code: string; message: string } | null): string | null {
+  if (!e) return null;
+  if (e.message !== 'Так нельзя') return e.message;
+  return ENGINE_ERRORS[game]?.(e.code) ?? e.message;
+}
+
+/** How long a finished trick/deal stays visible before the next move may be made. */
+function pauseFor(game: string, prev: unknown, next: unknown): number {
+  const p = prev as Record<string, unknown>;
+  const n = next as Record<string, unknown>;
+  if (game === 'kozel') return n.lastRound && JSON.stringify(n.lastRound) !== JSON.stringify(p.lastRound) ? 1500 : 0;
+  if (game === 'thousand') return n.lastTrick && JSON.stringify(n.lastTrick) !== JSON.stringify(p.lastTrick) ? 1300 : 0;
+  if (game === 'game108') return p.phase === 'playing' && n.phase !== 'playing' ? 900 : 0;
+  return 0;
+}
+
+function useHold(game: string, view: unknown) {
+  const prev = useRef(view);
+  const [hold, setHold] = useState(false);
+  useEffect(() => {
+    const p = prev.current;
+    prev.current = view;
+    if (p === view) return;
+    const ms = pauseFor(game, p, view);
+    if (ms <= 0) {
+      setHold(false);
+      return;
+    }
+    setHold(true);
+    const t = setTimeout(() => setHold(false), ms);
+    return () => clearTimeout(t);
+  }, [game, view]);
+  return hold;
+}
+
+function OnlineGame({ r, room, you, frame, onLeave }: { r: OnlineRoom; room: RoomInfo; you: number; frame: GameFrame; onLeave: () => void }) {
+  const me = useMe();
+  const names = room.seats.map((s, i) => (i === you ? 'Вы' : s.name || `Игрок ${i + 1}`));
+  const humanNames = useMemo(() => new Set(room.seats.filter((s, i) => s.kind === 'human' && i !== you).map((s) => s.name)), [room.seats, you]);
+  const hold = useHold(room.game, frame.view);
+  const thinking = frame.awaiting.find((i) => i !== you) ?? null;
+  const error = errorFor(room.game, r.error);
+  const online = { nextVotes: frame.nextVotes, nextAt: frame.nextAt };
+  const exitTo = '/play';
+
+  const base = {
+    thinking,
+    error,
+    hold,
+    act: (a: unknown) => {
+      r.clearError();
+      r.send({ t: 'act', a });
+    },
+    nextDeal: () => r.send({ t: 'next' }),
+    restart: () => undefined,
+  };
+
+  let table: React.ReactNode;
+  switch (room.game) {
+    case 'kozel':
+      table = <KozelTable game={{ ...base, view: frame.view as kozel.KozelView } as TableGame<kozel.KozelView, kozel.KozelAction>} me={you} names={names} exitTo={exitTo} online={online} />;
+      break;
+    case 'game108':
+      table = <G108Table game={{ ...base, view: frame.view as g108.G108View } as TableGame<g108.G108View, g108.G108Action>} me={you} names={names} exitTo={exitTo} online={online} />;
+      break;
+    case 'thousand':
+      table = <ThousandTable game={{ ...base, view: frame.view as thousand.ThousandView } as TableGame<thousand.ThousandView, thousand.ThousandAction>} me={you} names={names} exitTo={exitTo} online={online} />;
+      break;
+    default: {
+      const view = frame.view as durak.DurakView;
+      const b = frame.last && frame.last.seat !== you ? bubbleFor({ type: frame.last.type } as D.DurakAction) : null;
+      const game: DurakGame = {
+        view,
+        names,
+        bubbles: b && frame.last ? { [frame.last.seat]: b } : {},
+        thinking,
+        error,
+        attack: (card) => base.act({ type: 'attack', card }),
+        defend: (attackIndex, card) => base.act({ type: 'defend', attackIndex, card }),
+        transfer: (card) => base.act({ type: 'transfer', card }),
+        take: () => base.act({ type: 'take' }),
+        pass: () => base.act({ type: 'pass' }),
+      };
+      table = (
+        <div className="relative mx-auto flex h-dvh max-w-lg flex-col overflow-hidden px-3">
+          <div className="safe-top flex items-center justify-between pt-2 text-xs font-bold text-muted">
+            <span>Дурак · {room.variant === 'perevodnoy' ? 'переводной' : 'подкидной'}</span>
+            <button type="button" onClick={onLeave} className="rounded-full px-3 py-1 text-accent">Выйти</button>
+          </div>
+          <DurakTable game={game} skin={me.settings.cardSkin} fourColor={me.settings.fourColorSuits} />
+        </div>
+      );
+    }
+  }
+
+  return (
+    <HumanNames.Provider value={humanNames}>
+      {table}
+      <TurnClock frame={frame} you={you} names={names} />
+      <Emotes r={r} names={names} />
+      <Results r={r} room={room} you={you} onLeave={onLeave} />
+    </HumanNames.Provider>
+  );
+}
+
+function TurnClock({ frame, you, names }: { frame: GameFrame; you: number; names: string[] }) {
+  const [now, setNow] = useState(Date.now());
+  const warned = useRef<number | null>(null);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, []);
+  const mine = frame.awaiting.includes(you);
+  const left = frame.deadline ? Math.max(0, Math.ceil((frame.deadline - now) / 1000)) : null;
+  useEffect(() => {
+    if (mine && left !== null && left <= 5 && warned.current !== frame.deadline) {
+      warned.current = frame.deadline;
+      haptic.notify('warning');
+    }
+  }, [mine, left, frame.deadline]);
+  if (left === null) return null;
+  const who = mine ? 'Ваш ход' : names[frame.awaiting[0] ?? 0];
+  return (
+    <div className="pointer-events-none fixed top-[calc(env(safe-area-inset-top)+30px)] left-3 z-40 flex">
+      <span className={cx('rounded-full px-3 py-0.5 text-xs font-extrabold tabular-nums shadow', left <= 5 ? 'bg-danger text-white' : mine ? 'bg-accent text-on-accent' : 'bg-surface-strong text-ink ring-1 ring-line')}>
+        {who} · {left} с
+      </span>
+    </div>
+  );
+}
+
+function Emotes({ r, names }: { r: OnlineRoom; names: string[] }) {
+  const [open, setOpen] = useState(false);
+  const list = Object.entries(r.emotes);
+  return (
+    <>
+      <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+58px)] z-40 flex flex-col items-center gap-1">
+        <AnimatePresence>
+          {list.map(([seat, x]) => (
+            <motion.span key={`${seat}-${x.id}`} initial={{ opacity: 0, y: -8, scale: 0.8 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }} className="rounded-full bg-surface-strong px-3 py-1 text-sm font-bold shadow ring-1 ring-line">
+              {names[Number(seat)]} <span className="text-lg">{x.e}</span>
+            </motion.span>
+          ))}
+        </AnimatePresence>
+      </div>
+      <div className="fixed right-2 bottom-[calc(env(safe-area-inset-bottom)+175px)] z-40 flex flex-col items-end gap-1">
+        <AnimatePresence>
+          {open && (
+            <motion.div initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className="glass-strong flex flex-col gap-1 rounded-2xl p-1">
+              {EMOTES.map((e) => (
+                <button
+                  key={e}
+                  type="button"
+                  className="grid size-9 place-items-center rounded-xl text-xl active:scale-90"
+                  onClick={() => {
+                    r.send({ t: 'emote', e });
+                    setOpen(false);
+                  }}
+                >
+                  {e}
+                </button>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <button type="button" aria-label="Эмоции" onClick={() => setOpen((v) => !v)} className="glass grid size-9 place-items-center rounded-full text-muted">
+          <Smile className="size-5" />
+        </button>
+      </div>
+    </>
+  );
+}
+
+const RESULT_LABEL: Record<PlayerResult['result'], string> = { win: 'победа', loss: 'поражение', draw: 'ничья', abandoned: 'вышел' };
+
+function Results({ r, room, you, onLeave }: { r: OnlineRoom; room: RoomInfo; you: number; onLeave: () => void }) {
+  const me = useMe();
+  const results = r.results;
+  const mine = results?.find((x) => x.seat === you) ?? null;
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (!results) return setShow(false);
+    // Let the last move land on the table first.
+    const t = setTimeout(() => setShow(true), 1200);
+    return () => clearTimeout(t);
+  }, [results]);
+  useEffect(() => {
+    if (!show || !mine) return;
+    if (mine.result === 'win') {
+      haptic.notify('success');
+      sfx.success();
+    } else haptic.notify(mine.result === 'draw' ? 'warning' : 'error');
+  }, [show, mine]);
+  const canRematch = room.visibility === 'matchmaking' || room.hostId === me.user.id;
+  const sorted = (results ?? []).slice().sort((a, b) => a.place - b.place || a.seat - b.seat);
+  const title = !mine ? 'Игра окончена' : mine.result === 'win' ? 'Победа!' : mine.result === 'draw' ? 'Ничья' : room.game === 'durak' ? 'Вы — дурак 🃏' : 'Поражение';
+
+  return (
+    <ResultModal
+      open={show && !!results}
+      icon={<Trophy className="size-7" />}
+      title={title}
+      subtitle={room.rated ? 'Рейтинговая игра' : 'Игра без рейтинга'}
+      primary={canRematch ? { label: 'Реванш', onClick: () => r.send({ t: 'rematch' }), icon: <RotateCcw className="size-4" /> } : { label: 'Выйти', onClick: onLeave, icon: <LogOut className="size-4" /> }}
+      secondary={canRematch ? { label: 'Выйти', onClick: onLeave, icon: <LogOut className="size-4" /> } : undefined}
+    >
+      <div className="mt-4 space-y-1 text-left text-sm">
+        {sorted.map((x) => {
+          const delta = x.ratingBefore !== null && x.ratingAfter !== null ? x.ratingAfter - x.ratingBefore : null;
+          return (
+            <div key={x.seat} className={cx('flex items-center gap-2 rounded-xl px-3 py-1.5 tabular-nums', x.seat === you ? 'bg-accent/15 font-bold' : 'bg-surface')}>
+              <span className="w-4 text-muted">{x.place}</span>
+              <span className="min-w-0 flex-1 truncate">
+                {x.seat === you ? 'Вы' : x.name}
+                {x.isBot && <Bot className="ml-1 inline size-3 text-muted" />}
+              </span>
+              <span className={cx('text-xs', x.result === 'win' ? 'text-accent' : x.result === 'loss' || x.result === 'abandoned' ? 'text-danger' : 'text-muted')}>
+                {room.game === 'durak' && x.result === 'loss' ? 'дурак' : RESULT_LABEL[x.result]}
+              </span>
+              {x.score !== null && <span className="w-10 text-right">{x.score}</span>}
+              {delta !== null && room.rated && <span className={cx('w-10 text-right text-xs', delta >= 0 ? 'text-accent' : 'text-danger')}>{delta >= 0 ? `+${delta}` : delta}</span>}
+            </div>
+          );
+        })}
+      </div>
+      {mine && mine.xpGained !== null && (
+        <p className="mt-3 text-sm font-bold text-accent">+{mine.xpGained} XP{mine.ratingAfter !== null && room.rated ? ` · рейтинг ${mine.ratingAfter}` : ''}</p>
+      )}
+      {mine?.unlocked.map((a) => (
+        <p key={a.id} className="mt-1 text-sm font-bold">🏆 {a.title} <span className="text-accent">+{a.xp} XP</span></p>
+      ))}
+      {!canRematch && <p className="mt-2 text-xs text-muted">Реванш может предложить создатель комнаты</p>}
+    </ResultModal>
+  );
+}

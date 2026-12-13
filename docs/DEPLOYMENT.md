@@ -34,7 +34,9 @@ Treat the bot token as a secret: it signs every user's `initData`. Rotate it wit
 4. Optional hardening: in Settings → API, you may remove `public` from the exposed schemas. The Worker
    only calls RPC functions, which `0002` grants to `service_role` alone.
 
-New migrations are added as `0004_*.sql` and so on. Never edit an applied migration.
+New migrations are added as `0005_*.sql` and so on. Never edit an applied migration. An existing project that
+already ran `0001`–`0003` only needs the new file: paste `database/migrations/0004_online.sql` (rooms,
+results, rating, friends, missions) into the SQL Editor and run it once.
 
 ## 3. API Worker (Cloudflare)
 
@@ -56,6 +58,12 @@ curl https://card-arena-api.<your-subdomain>.workers.dev/v1/health   # {"ok":tru
 ```
 
 `/v1/health` reports only *whether* the configuration is complete, never the values.
+
+**Game rooms.** The same Worker hosts the `GameRoom` and `Matchmaker` Durable Objects. They are
+SQLite-backed (`new_sqlite_classes` in `wrangler.toml`), which the Workers Free plan supports; the first
+`wrangler deploy` applies the DO migration automatically. `BOT_USERNAME` and `MINIAPP_SHORT_NAME` in
+`wrangler.toml` build the invite links (`t.me/<bot>/<app>?startapp=room_CODE`), and the bot token is used
+to send room invites to friends.
 
 **Rate limiting.** `wrangler.toml` declares two Workers Rate Limiting bindings (60 req/min per user,
 10 logins/min per IP). If your account rejects the `[[ratelimits]]` blocks, remove them: the code falls

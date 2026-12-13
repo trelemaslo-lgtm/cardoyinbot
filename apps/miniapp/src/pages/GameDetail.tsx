@@ -3,7 +3,7 @@ import { Bot, Layers, Plus, Swords, Users } from 'lucide-react';
 import { GAMES } from '@card-arena/shared-types';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { GameArt } from '../components/GameArt';
-import { Badge, Button, Glass, PhaseNotice, SectionTitle } from '../components/ui';
+import { Badge, Button, Glass, SectionTitle } from '../components/ui';
 import { useMe } from '../state/session';
 
 export function GameDetailPage() {
@@ -44,11 +44,6 @@ export function GameDetailPage() {
       <div className="mt-3 grid grid-cols-2 gap-3">
         <Button variant="secondary" onClick={() => navigate(`/play?game=${game.id}`)} icon={<Swords className="size-5" />}>Онлайн</Button>
         <Button variant="secondary" onClick={() => navigate(`/create?game=${game.id}`)} icon={<Plus className="size-5" />}>Комната</Button>
-      </div>
-      <div className="mt-4">
-        <PhaseNotice phase={game.phase}>
-          Игра с ботами уже доступна. Онлайн-комнаты с живыми соперниками появятся в одном из следующих обновлений.
-        </PhaseNotice>
       </div>
     </div>
   );

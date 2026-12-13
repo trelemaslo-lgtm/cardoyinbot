@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { Button, cx } from '../components/ui';
 import { key, same, SUIT_NAME, SUIT_SYMBOL, uiRank } from '../game/cards';
 import { Hand, ResultModal, SeatBadge, seatPositions, StatusLine, TableHeader, type SeatPos } from '../game/parts';
-import { BOT_NAMES, ME, useLocalGame, type LocalGameSpec } from '../game/useLocalGame';
+import { BOT_NAMES, ME, useLocalGame, type LocalGameSpec, type TableProps } from '../game/useLocalGame';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
 import { useMe } from '../state/session';
@@ -20,7 +20,7 @@ function sortHand(hand: Card[], trump: Card['suit']): Card[] {
   return hand.slice().sort((a, b) => group(a) - group(b) || kozel.order(a) - kozel.order(b));
 }
 
-function errorText(e: unknown): string {
+export function errorText(e: unknown): string {
   if (!(e instanceof kozel.KozelError)) return 'Так нельзя';
   switch (e.code) {
     case 'mixed_suits': return 'Ходить несколькими картами можно только одной масти';
@@ -73,10 +73,7 @@ function PlaySet({ play, win, fourColor }: { play: kozel.KozelView['plays'][numb
 }
 
 export function KozelGamePage() {
-  const me = useMe();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
-  const fourColor = me.settings.fourColorSuits;
   const level: kozel.KozelBotLevel = params.get('level') === 'easy' ? 'easy' : 'normal';
 
   const spec = useMemo<LocalGameSpec<kozel.KozelState, kozel.KozelAction, kozel.KozelView>>(
@@ -102,8 +99,18 @@ export function KozelGamePage() {
     [],
   );
   const game = useLocalGame(spec);
+  return <KozelTable game={game} me={ME} names={NAMES} exitTo="/bot/kozel" />;
+}
+
+
+export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: TableProps<kozel.KozelView, kozel.KozelAction>) {
+  const me = useMe();
+  const navigate = useNavigate();
+  const fourColor = me.settings.fourColorSuits;
   const { view, hold, thinking } = game;
-  const pos = seatPositions([0, 1, 2, 3]);
+  const pos = seatPositions([0, 1, 2, 3], ME);
+  const myTeam = ME % 2;
+  const [LEFT, TOP, RIGHT] = [(ME + 1) % 4, (ME + 2) % 4, (ME + 3) % 4];
   const hand = sortHand(view.hand, view.trump);
   const [sel, setSel] = useState<Card[]>([]);
   useEffect(() => setSel([]), [view.plays.length, view.gameNo, view.leader]);
@@ -111,8 +118,8 @@ export function KozelGamePage() {
   const leading = view.phase === 'playing' && !view.plays.length && view.leader === ME && !hold;
   const answering = view.phase === 'playing' && view.plays.length > 0 && view.turn === ME && !hold;
   const myTurn = leading || answering;
-  const over = view.phase === 'over' && !hold;
-  const won = view.result?.winner === 0;
+  const over = view.phase === 'over' && !hold && !online;
+  const won = view.result?.winner === myTeam;
 
   useEffect(() => {
     if (!over) return;
@@ -152,9 +159,9 @@ export function KozelGamePage() {
       name={NAMES[s]!}
       cards={view.counts[s]}
       active={(view.plays.length ? view.turn : view.leader) === s && view.phase === 'playing' && !hold}
-      highlight={s === 2 ? 'partner' : null}
-      tag={s === 2 ? 'партнёр' : 'соперник'}
-      tagTone={s === 2 ? 'accent' : 'muted'}
+      highlight={s === TOP ? 'partner' : null}
+      tag={s === TOP ? 'партнёр' : 'соперник'}
+      tagTone={s === TOP ? 'accent' : 'muted'}
     />
   );
 
@@ -162,16 +169,16 @@ export function KozelGamePage() {
     <div className="relative mx-auto flex h-dvh max-w-lg flex-col overflow-hidden px-3">
       <TableHeader
         title={`Козёл · козырь ${SUIT_SYMBOL[view.trump]} ${SUIT_NAME[view.trump]}`}
-        exitTo="/bot/kozel"
+        exitTo={exitTo}
         right={
           <span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums" title="Выигранные игры">
-            Мы {view.series.wins[0]} : {view.series.wins[1]} Они
+            Мы {view.series.wins[myTeam]} : {view.series.wins[1 - myTeam]} Они
           </span>
         }
       />
-      <div className="mt-1 flex justify-center">{seat(2)}</div>
+      <div className="mt-1 flex justify-center">{seat(TOP)}</div>
       <div className="flex min-h-0 flex-1 items-center justify-between gap-1">
-        {seat(1)}
+        {seat(LEFT)}
         <div className="relative grid flex-1 grid-cols-3 grid-rows-3 place-items-center gap-1">
           <AnimatePresence>
             {showPlays.map((p, i) => (
@@ -201,11 +208,11 @@ export function KozelGamePage() {
             </span>
           </div>
         </div>
-        {seat(3)}
+        {seat(RIGHT)}
       </div>
 
       <p className="text-center text-[11px] font-bold text-muted tabular-nums">
-        Очки: мы {view.points[0]} · они {view.points[1]}
+        Очки: мы {view.points[myTeam]} · они {view.points[1 - myTeam]}
         {view.hiddenTrumpSuit && <span className="text-accent"> · новый козырь {SUIT_SYMBOL[view.hiddenTrumpSuit]}</span>}
       </p>
       <div className="mt-1 flex flex-col items-center gap-2">
@@ -246,14 +253,14 @@ export function KozelGamePage() {
         open={over}
         icon={won ? <Trophy className="size-7" /> : <ArrowRight className="size-7" />}
         title={view.result?.winner === null ? 'Ничья — 60 : 60' : won ? 'Победа вашей команды!' : 'Победа соперников'}
-        subtitle={`Очки: мы ${view.result?.points[0]} · они ${view.result?.points[1]}`}
+        subtitle={`Очки: мы ${view.result?.points[myTeam]} · они ${view.result?.points[1 - myTeam]}`}
         primary={{ label: 'Следующая игра', onClick: game.nextDeal, icon: <ArrowRight className="size-4" /> }}
-        secondary={{ label: 'Меню', onClick: () => navigate('/bot/kozel') }}
+        secondary={{ label: 'Меню', onClick: () => navigate(exitTo) }}
       >
         <div className="mt-4 space-y-1 text-sm">
           <div className="flex justify-between rounded-xl bg-surface px-3 py-1.5 tabular-nums">
             <span className="text-muted">Счёт игр</span>
-            <span className="font-bold">Мы {view.series.wins[0]} : {view.series.wins[1]} Они{view.series.draws ? ` · ничьих ${view.series.draws}` : ''}</span>
+            <span className="font-bold">Мы {view.series.wins[myTeam]} : {view.series.wins[1 - myTeam]} Они{view.series.draws ? ` · ничьих ${view.series.draws}` : ''}</span>
           </div>
           {view.result && (
             <p className="text-xs text-muted">Следующую игру начинает {view.result.lastTaker === ME ? 'вы' : NAMES[view.result.lastTaker]} — забравший последние карты.</p>

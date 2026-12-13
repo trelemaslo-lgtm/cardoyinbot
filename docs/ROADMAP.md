@@ -15,20 +15,26 @@ Each phase ends with a working, tested project.
 - [x] Bot: `/start` with deep links, `/invite`, `/help`, authenticated internal notification endpoint
 - [x] Tests: 23 unit and integration tests, SQL/RLS assertion suite, CI workflow
 
-## Phase 2 — Дурак and multiplayer (in progress)
+## Phase 2 — Дурак and multiplayer ✅
 
 - ✅ `packages/game-engines/src/durak`: pure, deterministic engine for подкидной and переводной with an
   explicit rules config (first-bout limit 5/6, throw-in by everyone or by neighbours only, transfer rules,
   draw handling), `legalMoves`/`viewFor` (hidden hands), and unit tests including 1500 bot-vs-bot games
 - ✅ Bot AI (`durak/bot.ts`, easy/normal) and an offline "play vs bots" mode in the Mini App
   (`/bot`, 1–5 bots). Runs entirely on the device and never touches rating or XP.
-- `workers/game-server`: Durable Object per room, WebSocket Hibernation API, JWT on connect, per-client
-  `seq` for duplicate-move protection, hidden-hand filtering, turn timers on DO alarms, reconnection grace
-- API: create room (code + invite link), join by code, matchmaking queue
-- Client: game table, drag/tap to play, animations, reconnection UI
-- Results → `game_history`, statistics, XP, rating
+- ✅ Game server inside the API Worker (`workers/api/src/game-room.ts`): one `GameRoom` Durable Object per
+  room (SQLite-backed, free plan), WebSocket Hibernation API, 60-second room tickets (JWT) instead of
+  session tokens in URLs, hidden-hand filtering per seat, per-socket message budget, turn timers on DO
+  alarms, three timeouts → autopilot, reconnection with the same seat, emotes.
+- ✅ API: private rooms (6-character code + `t.me/<bot>/<app>?startapp=room_CODE` invite link), join by code,
+  matchmaking (`Matchmaker` DO per game/variant/size; bots may fill a queue after 20 s), friend invites sent
+  by the bot, rematch.
+- ✅ Client: lobby (`/room/:code`), the same tables as the bot mode driven by the server, turn clock,
+  reconnect banner, result screen with XP, rating change and unlocked achievements.
+- ✅ Results are recorded only by the server (`record_game_result`, idempotent per match): history,
+  statistics, XP, Elo rating (K=32, only when every seat is a human), weekly league points.
 
-## Phase 3 — Козёл, 108, Тысяча (in progress)
+## Phase 3 — Козёл, 108, Тысяча ✅
 
 - ✅ Engines in `packages/game-engines/src/{kozel,g108,thousand}`. Each file's header documents the exact
   variant it implements, and the same text is shown to players before a game. Options:
@@ -39,12 +45,16 @@ Each phase ends with a working, tested project.
 - ✅ Bots and the play-vs-bots mode: `/bot/kozel`, `/bot/108` and `/bot/1000`, with team seating for Козёл
   and the bidding/прикуп UI for Тысяча. Tests in `tests/unit/trick-games.test.ts` include full bot-vs-bot
   games.
-- ⏳ Online rooms for all four games (same engines inside Durable Objects).
+- ✅ Online rooms for all four games through one adapter interface (`game-engines/src/online.ts`), tested
+  with whole games per player count in `tests/unit/online-adapters.test.ts`. An online Козёл match is one
+  game (to 61).
 
-## Phase 4 — Social and progression
+## Phase 4 — Social and progression (mostly done)
 
-Friends (requests, accept, block, report), achievements and daily missions processing, weekly leagues,
-tournaments with brackets and bot notifications, cosmetic unlocks.
+- ✅ Friends: requests by @username, accept/decline/remove, last-seen, invite to a room via the bot
+- ✅ Daily missions (progress from real games, claim for XP), achievements with XP, match history in the profile
+- ✅ Weekly leaderboard points (3 for a win, 1 for a draw)
+- ⏳ Tournaments with brackets and bot notifications; blocking and reports; cosmetic unlocks beyond card skins
 
 ## Phase 5 — Hardening
 

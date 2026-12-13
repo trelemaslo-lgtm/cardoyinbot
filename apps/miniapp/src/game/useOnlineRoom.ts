@@ -1,0 +1,162 @@
+import type { ClientMsg, LastAct, PlayerResult, RoomInfo, ServerMsg } from '@card-arena/shared-types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, ApiRequestError } from '../lib/api';
+import { haptic } from '../lib/telegram';
+import { sfx } from '../lib/sound';
+
+export interface GameFrame {
+  view: unknown;
+  seq: number;
+  awaiting: number[];
+  deadline: number | null;
+  paused: boolean;
+  nextAt: number | null;
+  nextVotes: number[];
+  last: LastAct | null;
+}
+
+export type Connection = 'connecting' | 'open' | 'reconnecting' | 'closed';
+
+/** Errors after which reconnecting makes no sense. */
+const FATAL = new Set(['room_full', 'in_progress', 'not_found']);
+
+/**
+ * One online room: joins over HTTP (gets a short-lived ticket), keeps a WebSocket open and reconnects with
+ * a fresh ticket when it drops. The server is the only source of truth: we just render what it sends.
+ */
+export function useOnlineRoom(code: string) {
+  const [room, setRoom] = useState<RoomInfo | null>(null);
+  const [you, setYou] = useState<number | null>(null);
+  const [frame, setFrame] = useState<GameFrame | null>(null);
+  const [results, setResults] = useState<PlayerResult[] | null>(null);
+  const [error, setError] = useState<{ code: string; message: string } | null>(null);
+  const [fatal, setFatal] = useState<string | null>(null);
+  const [conn, setConn] = useState<Connection>('connecting');
+  const [emotes, setEmotes] = useState<Record<number, { e: string; id: number }>>({});
+  const wsRef = useRef<WebSocket | null>(null);
+  const alive = useRef(true);
+  const seqRef = useRef(-1);
+  const statusRef = useRef<RoomInfo['status'] | null>(null);
+
+  useEffect(() => {
+    alive.current = true;
+    let retry = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let ping: ReturnType<typeof setInterval> | null = null;
+
+    const connect = async () => {
+      if (!alive.current) return;
+      setConn(retry ? 'reconnecting' : 'connecting');
+      let join;
+      try {
+        join = await api.joinRoom(code);
+      } catch (e) {
+        if (e instanceof ApiRequestError && (e.status === 404 || e.status === 400)) {
+          setFatal(e.status === 404 ? 'Комната не найдена или уже закрыта' : e.message);
+          setConn('closed');
+          return;
+        }
+        return schedule();
+      }
+      if (!alive.current) return;
+      const ws = new WebSocket(`${join.wsUrl}?ticket=${encodeURIComponent(join.ticket)}`);
+      wsRef.current = ws;
+      ws.onopen = () => {
+        retry = 0;
+        setConn('open');
+        ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ t: 'ping' })), 25_000);
+      };
+      ws.onmessage = (ev) => {
+        let m: ServerMsg;
+        try {
+          m = JSON.parse(String(ev.data)) as ServerMsg;
+        } catch {
+          return;
+        }
+        switch (m.t) {
+          case 'room':
+            setRoom(m.room);
+            statusRef.current = m.room.status;
+            setYou(m.you);
+            if (m.room.status === 'lobby') {
+              setFrame(null);
+              setResults(null);
+              seqRef.current = -1;
+            }
+            break;
+          case 'game':
+            if (m.seq !== seqRef.current && m.last && seqRef.current >= 0) sfx.card();
+            seqRef.current = m.seq;
+            setError(null);
+            setFrame({ view: m.view, seq: m.seq, awaiting: m.awaiting, deadline: m.deadline, paused: m.paused, nextAt: m.nextAt, nextVotes: m.nextVotes, last: m.last });
+            break;
+          case 'result':
+            setResults(m.results);
+            break;
+          case 'error':
+            if (FATAL.has(m.code)) {
+              setFatal(m.message);
+              alive.current = false;
+            } else {
+              haptic.notify('error');
+              setError({ code: m.code, message: m.message });
+            }
+            break;
+          case 'emote':
+            setEmotes((cur) => ({ ...cur, [m.seat]: { e: m.e, id: Date.now() } }));
+            break;
+          default:
+            break;
+        }
+      };
+      ws.onclose = (ev) => {
+        if (ping) clearInterval(ping);
+        if (wsRef.current === ws) wsRef.current = null;
+        if (ev.code === 1000 && ev.reason === 'left') alive.current = false;
+        if (!alive.current) return setConn('closed');
+        schedule();
+      };
+    };
+
+    const schedule = () => {
+      if (!alive.current) return;
+      setConn('reconnecting');
+      retry += 1;
+      timer = setTimeout(connect, Math.min(10_000, 500 * 2 ** Math.min(retry, 5)));
+    };
+
+    connect();
+    return () => {
+      alive.current = false;
+      if (timer) clearTimeout(timer);
+      if (ping) clearInterval(ping);
+      // Walking away from a lobby frees the seat; mid-game the seat stays (reconnect or autopilot).
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN && statusRef.current === 'lobby') ws.send(JSON.stringify({ t: 'leave' }));
+      ws?.close(1000, 'unmount');
+      wsRef.current = null;
+    };
+  }, [code]);
+
+  // Emote bubbles fade out after a few seconds.
+  useEffect(() => {
+    const ids = Object.keys(emotes);
+    if (!ids.length) return;
+    const t = setTimeout(() => setEmotes({}), 3000);
+    return () => clearTimeout(t);
+  }, [emotes]);
+
+  const send = useCallback((msg: ClientMsg) => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      setError({ code: 'offline', message: 'Нет соединения — переподключаемся…' });
+      return false;
+    }
+    ws.send(JSON.stringify(msg));
+    return true;
+  }, []);
+
+  return { room, you, frame, results, error, clearError: () => setError(null), fatal, conn, emotes, send };
+}
+
+export type OnlineRoom = ReturnType<typeof useOnlineRoom>;

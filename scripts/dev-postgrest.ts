@@ -16,6 +16,18 @@ const ALLOWED: Record<string, string[]> = {
   get_me: ['p_user_id'],
   update_user_settings: ['p_user_id', 'p_patch'],
   get_leaderboard: ['p_game_type', 'p_period', 'p_user_id', 'p_limit'],
+  create_room: ['p_owner', 'p_code', 'p_game', 'p_variant', 'p_visibility', 'p_max', 'p_rules'],
+  set_room_status: ['p_room_id', 'p_status'],
+  record_game_result: ['p_room_id', 'p_payload'],
+  get_history: ['p_user_id', 'p_limit'],
+  get_progress: ['p_user_id'],
+  claim_mission: ['p_user_id', 'p_mission'],
+  get_friends: ['p_user_id'],
+  friend_request: ['p_user_id', 'p_username', 'p_target'],
+  friend_respond: ['p_user_id', 'p_other', 'p_accept'],
+  friend_remove: ['p_user_id', 'p_other'],
+  friend_telegram_id: ['p_user_id', 'p_friend'],
+  get_player_card: ['p_user_id', 'p_game'],
 };
 
 const key = process.env.DEV_SERVICE_KEY ?? 'dev-service-key';

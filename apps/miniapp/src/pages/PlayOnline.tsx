@@ -1,10 +1,12 @@
 import { BOT_PATH } from '../game/cards';
-import { Bot, Hash, Send, Shuffle, Swords } from 'lucide-react';
-import { GAMES, type GameType } from '@card-arena/shared-types';
-import { useState } from 'react';
+import { Bot, Hash, Plus, RotateCcw, Send, Shuffle, Swords } from 'lucide-react';
+import { GAMES, type GameType, type RoomInfo } from '@card-arena/shared-types';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Badge, Button, Glass, PageHeader, PhaseNotice, SectionTitle } from '../components/ui';
+import { Button, Glass, PageHeader, SectionTitle } from '../components/ui';
+import { api, ApiRequestError } from '../lib/api';
 import { haptic, shareInvite } from '../lib/telegram';
+import { LAST_ROOM_KEY } from './Room';
 import { useMe } from '../state/session';
 import { cx } from '../components/ui';
 
@@ -17,6 +19,55 @@ export function PlayOnlinePage() {
   const invitedCode = /^[A-Z0-9]{6}$/.test(params.get('code') ?? '') ? params.get('code')! : null;
   const [code, setCode] = useState(invitedCode ?? '');
   const selected = GAMES.find((g) => g.id === game)!;
+  const counts = Array.from({ length: selected.maxPlayers - selected.minPlayers + 1 }, (_, i) => selected.minPlayers + i);
+  const [players, setPlayers] = useState(2);
+  const n = counts.includes(players) ? players : counts[0]!;
+  const [busy, setBusy] = useState<'match' | 'join' | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [resume, setResume] = useState<RoomInfo | null>(null);
+
+  useEffect(() => {
+    let last: string | null = null;
+    try {
+      last = localStorage.getItem(LAST_ROOM_KEY);
+    } catch {
+      /* ignore */
+    }
+    if (!last) return;
+    api.room(last).then((r) => {
+      if (r.status !== 'finished' && r.seats.some((s) => s.userId === me.user.id)) setResume(r);
+    }).catch(() => undefined);
+  }, [me.user.id]);
+
+  const quick = async () => {
+    setBusy('match');
+    setErr(null);
+    try {
+      const { code: c } = await api.quickMatch({ game, variant: selected.variants[0]!.id, maxPlayers: n, turnSeconds: 30 });
+      navigate(`/room/${c}`);
+    } catch (e) {
+      setErr(e instanceof ApiRequestError ? e.message : 'Не получилось начать поиск');
+      setBusy(null);
+    }
+  };
+
+  const join = async () => {
+    if (!/^[A-Z0-9]{6}$/.test(code)) return setErr('Код — 6 символов');
+    setBusy('join');
+    setErr(null);
+    try {
+      const r = await api.room(code);
+      if (r.status !== 'lobby' && !r.seats.some((s) => s.userId === me.user.id)) {
+        setErr(r.status === 'playing' ? 'В этой комнате уже идёт игра' : 'Игра в этой комнате закончилась');
+        setBusy(null);
+        return;
+      }
+      navigate(`/room/${code}`);
+    } catch (e) {
+      setErr(e instanceof ApiRequestError && e.status === 404 ? 'Комната не найдена' : 'Нет соединения с сервером');
+      setBusy(null);
+    }
+  };
 
   return (
     <div>
@@ -29,6 +80,17 @@ export function PlayOnlinePage() {
             <p className="font-bold">Вас пригласили в комнату</p>
             <p className="font-mono text-lg tracking-[0.3em] text-accent">{invitedCode}</p>
           </div>
+        </Glass>
+      )}
+
+      {resume && (
+        <Glass strong className="mb-4 flex items-center gap-3 p-4">
+          <span className="grid size-11 place-items-center rounded-2xl bg-accent/15 text-accent"><RotateCcw className="size-5" /></span>
+          <div className="flex-1">
+            <p className="font-bold">{resume.status === 'playing' ? 'Ваша игра продолжается' : 'Вы в комнате'}</p>
+            <p className="font-mono text-sm tracking-[0.2em] text-muted">{resume.code}</p>
+          </div>
+          <Button className="h-10 px-4" onClick={() => navigate(`/room/${resume.code}`)}>Вернуться</Button>
         </Glass>
       )}
 
@@ -66,12 +128,26 @@ export function PlayOnlinePage() {
           <span className="grid size-11 place-items-center rounded-2xl bg-accent/12 text-accent"><Shuffle className="size-5" /></span>
           <div className="flex-1">
             <p className="font-bold">Быстрая игра · {selected.title}</p>
-            <p className="text-xs text-muted">Подбор соперников по рейтингу</p>
+            <p className="text-xs text-muted">Случайные живые соперники · рейтинговая игра</p>
           </div>
-          <Badge tone="muted">Фаза {selected.phase}</Badge>
         </div>
-        <Button className="mt-4" block locked icon={<Swords className="size-5" />}>Найти соперников</Button>
+        {counts.length > 1 && (
+          <div className="mt-4 flex gap-2">
+            {counts.map((k) => (
+              <button key={k} type="button" onClick={() => { haptic.tap(); setPlayers(k); }}
+                className={cx('h-10 flex-1 rounded-xl text-sm font-extrabold tabular-nums transition-all', k === n ? 'bg-accent-gradient text-on-accent' : 'glass text-muted')} aria-pressed={k === n}>
+                {k}
+              </button>
+            ))}
+          </div>
+        )}
+        <Button className="mt-3" block loading={busy === 'match'} icon={<Swords className="size-5" />} onClick={quick}>Найти соперников</Button>
+        <p className="mt-2 text-center text-[11px] text-muted">Если никого нет — через 20 с можно позвать ботов (без рейтинга)</p>
       </Glass>
+
+      <Button variant="secondary" block className="mt-3" icon={<Plus className="size-5" />} onClick={() => navigate(`/create?game=${game}`)}>
+        Создать комнату для друзей
+      </Button>
 
       <Glass className="mt-3 p-5">
         <p className="mb-3 font-bold">Войти по коду комнаты</p>
@@ -86,15 +162,10 @@ export function PlayOnlinePage() {
             aria-label="Код комнаты"
             className="glass h-12 min-w-0 flex-1 rounded-2xl px-4 font-mono text-lg tracking-[0.3em] text-ink placeholder:text-muted/50 outline-none focus:ring-2 focus:ring-accent"
           />
-          <Button locked className="px-4">Войти</Button>
+          <Button className="px-4" loading={busy === 'join'} disabled={code.length !== 6} onClick={join}>Войти</Button>
         </div>
       </Glass>
-
-      <div className="mt-4">
-        <PhaseNotice phase={2}>
-          Матчмейкинг и комнаты работают на Cloudflare Durable Objects с WebSocket — подключаются в фазе 2 вместе с движком «Дурака».
-        </PhaseNotice>
-      </div>
+      {err && <p className="mt-3 text-center text-sm font-bold text-danger">{err}</p>}
 
       <Button
         variant="ghost"

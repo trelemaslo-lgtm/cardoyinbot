@@ -5,8 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Button, cx, Glass } from '../components/ui';
 import { key, same, SUIT_NAME, SUIT_SYMBOL, uiRank } from '../game/cards';
-import { Hand, ResultModal, SeatBadge, seatPositions, StatusLine, TableHeader, TrickArea } from '../game/parts';
-import { BOT_NAMES, ME, useLocalGame, type LocalGameSpec } from '../game/useLocalGame';
+import { Hand, NextHint, ResultModal, SeatBadge, seatPositions, StatusLine, TableHeader, TrickArea } from '../game/parts';
+import { BOT_NAMES, ME, useLocalGame, type LocalGameSpec, type TableProps } from '../game/useLocalGame';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
 import { useMe } from '../state/session';
@@ -18,7 +18,7 @@ function sort1000(hand: Card[], trump: Card['suit'] | null): Card[] {
   return hand.slice().sort((a, b) => order.indexOf(a.suit) - order.indexOf(b.suit) || thousand.order(a) - thousand.order(b));
 }
 
-function errorText(e: unknown): string {
+export function errorText(e: unknown): string {
   if (!(e instanceof thousand.ThousandError)) return 'Так нельзя';
   switch (e.code) {
     case 'must_follow': return 'Нужно ходить в масть';
@@ -32,10 +32,7 @@ function errorText(e: unknown): string {
 }
 
 export function ThousandGamePage() {
-  const me = useMe();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
-  const fourColor = me.settings.fourColorSuits;
   const n = Math.min(3, Math.max(1, Number(params.get('n')) || 2));
   const level: thousand.ThousandBotLevel = params.get('level') === 'easy' ? 'easy' : 'normal';
   const rules: Partial<thousand.ThousandRules> = {
@@ -62,9 +59,16 @@ export function ThousandGamePage() {
     [],
   );
   const game = useLocalGame(spec);
+  return <ThousandTable game={game} me={ME} names={names} exitTo="/bot/1000" />;
+}
+
+export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProps<thousand.ThousandView, thousand.ThousandAction>) {
+  const me = useMe();
+  const navigate = useNavigate();
+  const fourColor = me.settings.fourColorSuits;
   const { view, hold, thinking } = game;
   const allSeats = names.map((_, i) => i);
-  const pos = seatPositions(allSeats);
+  const pos = seatPositions(allSeats, ME);
   const myTurn = view.turn === ME && !hold && (view.phase === 'bidding' || view.phase === 'prikup' || view.phase === 'playing');
   const hand = sort1000(view.hand, view.trump);
   const finished = view.phase === 'finished';
@@ -152,7 +156,7 @@ export function ThousandGamePage() {
     <div className="relative mx-auto flex h-dvh max-w-lg flex-col overflow-hidden px-3">
       <TableHeader
         title={`Тысяча · ${view.trump ? `козырь ${SUIT_SYMBOL[view.trump]}` : 'без козыря'}`}
-        exitTo="/bot/1000"
+        exitTo={exitTo}
         right={<span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums">Вы: {view.players[ME]!.score}</span>}
       />
       <div className="mt-2 flex justify-around">
@@ -252,18 +256,19 @@ export function ThousandGamePage() {
         open={view.phase === 'dealOver' && !hold}
         icon={<ArrowRight className="size-7" />}
         title={view.lastDeal ? `${view.lastDeal.declarer === ME ? 'Вы' : names[view.lastDeal.declarer]}: ${view.lastDeal.made ? 'сыграно' : 'не сыграно'} ${view.lastDeal.bid}` : ''}
-        primary={{ label: 'Следующая раздача', onClick: game.nextDeal, icon: <ArrowRight className="size-4" /> }}
+        primary={{ label: online ? `Готов${online.nextVotes.includes(ME) ? ' ✓' : ''}` : 'Следующая раздача', onClick: game.nextDeal, icon: <ArrowRight className="size-4" /> }}
       >
-        <DealTable view={view} names={names} />
+        <DealTable view={view} names={names} me={ME} />
+        {online && <NextHint online={online} />}
       </ResultModal>
       <ResultModal
-        open={finished && !hold}
+        open={finished && !hold && !online}
         icon={<Trophy className="size-7" />}
         title={won ? 'Победа — 1000!' : `Победил ${names[view.winner ?? 0]}`}
         primary={{ label: 'Ещё раз', onClick: game.restart }}
-        secondary={{ label: 'Меню', onClick: () => navigate('/bot/1000') }}
+        secondary={{ label: 'Меню', onClick: () => navigate(exitTo) }}
       >
-        <DealTable view={view} names={names} />
+        <DealTable view={view} names={names} me={ME} />
       </ResultModal>
     </div>
   );
@@ -297,7 +302,7 @@ function noteText(note: string, names: string[]): string | null {
   }
 }
 
-function DealTable({ view, names }: { view: thousand.ThousandView; names: string[] }) {
+function DealTable({ view, names, me: ME }: { view: thousand.ThousandView; names: string[]; me: number }) {
   const d = view.lastDeal;
   if (!d) return null;
   return (

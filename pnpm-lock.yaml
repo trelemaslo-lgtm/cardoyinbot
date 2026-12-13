@@ -112,6 +112,9 @@ importers:
 
   workers/api:
     dependencies:
+      '@card-arena/game-engines':
+        specifier: workspace:*
+        version: link:../../packages/game-engines
       '@card-arena/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types

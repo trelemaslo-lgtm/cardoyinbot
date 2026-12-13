@@ -1,4 +1,6 @@
-import type { ApiError, AuthResponse, GameType, LeaderboardResponse, MeResponse, SettingsPatch } from '@card-arena/shared-types';
+import type {
+  ApiError, AuthResponse, CreateRoomRequest, FriendsResponse, GameType, HistoryEntry, JoinResponse, LeaderboardResponse, MeResponse, ProgressResponse, RoomInfo, SettingsPatch,
+} from '@card-arena/shared-types';
 
 const BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/$/, '');
 
@@ -42,4 +44,20 @@ export const api = {
   updateSettings: (patch: SettingsPatch) => request<MeResponse>('/v1/me/settings', { method: 'PATCH', body: JSON.stringify(patch) }),
   leaderboard: (game: GameType, period: 'all' | 'weekly') =>
     request<LeaderboardResponse>(`/v1/leaderboard?game=${game}&period=${period}`),
+
+  createRoom: (body: CreateRoomRequest) => request<{ code: string }>('/v1/rooms', { method: 'POST', body: JSON.stringify(body) }),
+  quickMatch: (body: CreateRoomRequest) => request<{ code: string }>('/v1/match', { method: 'POST', body: JSON.stringify(body) }),
+  room: (code: string) => request<RoomInfo>(`/v1/rooms/${encodeURIComponent(code)}`),
+  joinRoom: (code: string) => request<JoinResponse>(`/v1/rooms/${encodeURIComponent(code)}/join`, { method: 'POST', body: '{}' }),
+  inviteFriend: (code: string, friendId: string) =>
+    request<{ sent: boolean }>(`/v1/rooms/${encodeURIComponent(code)}/invite`, { method: 'POST', body: JSON.stringify({ friendId }) }),
+
+  friends: () => request<FriendsResponse>('/v1/friends'),
+  addFriend: (username: string) => request<FriendsResponse>('/v1/friends', { method: 'POST', body: JSON.stringify({ username }) }),
+  respondFriend: (id: string, accept: boolean) => request<FriendsResponse>(`/v1/friends/${id}/${accept ? 'accept' : 'decline'}`, { method: 'POST', body: '{}' }),
+  removeFriend: (id: string) => request<FriendsResponse>(`/v1/friends/${id}`, { method: 'DELETE' }),
+
+  history: () => request<HistoryEntry[]>('/v1/me/history'),
+  progress: () => request<ProgressResponse>('/v1/me/progress'),
+  claimMission: (id: string) => request<ProgressResponse>(`/v1/me/missions/${encodeURIComponent(id)}/claim`, { method: 'POST', body: '{}' }),
 };

@@ -22,7 +22,7 @@ function randomSeed(): number {
   return a[0]!;
 }
 
-function bubbleFor(a: durak.DurakAction): Bubble | null {
+export function bubbleFor(a: durak.DurakAction): Bubble | null {
   switch (a.type) {
     case 'pass': return { text: 'Пас', tone: 'neutral' };
     case 'take': return { text: 'Беру', tone: 'warn' };

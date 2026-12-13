@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Bot, Home, Layers, RotateCcw, User } from 'lucide-react';
 import { PlayingCard } from '@card-arena/ui';
 import type { Card } from '@card-arena/game-engines';
-import type { ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, cx, Glass } from '../components/ui';
 import { key, SUIT_NAME, uiRank } from './cards';
@@ -20,6 +20,14 @@ export function TableHeader({ title, exitTo, right }: { title: string; exitTo: s
       </div>
     </div>
   );
+}
+
+/** Online tables: which display names belong to people (they get a person icon instead of the bot icon). */
+export const HumanNames = createContext<ReadonlySet<string> | null>(null);
+
+export function SeatIcon({ name, me, className }: { name: string; me?: boolean; className?: string }) {
+  const humans = useContext(HumanNames);
+  return me || humans?.has(name) ? <User className={className} /> : <Bot className={className} />;
 }
 
 export function SeatBadge({
@@ -56,7 +64,7 @@ export function SeatBadge({
           active ? 'ring-accent shadow-[0_0_18px_var(--ca-glow)]' : highlight === 'partner' ? 'ring-accent/40' : 'ring-line',
         )}
       >
-        {me ? <User className="size-5 text-accent" /> : <Bot className="size-5 text-accent" />}
+        <SeatIcon name={name} me={me} className="size-5 text-accent" />
       </div>
       <span className="mt-1 max-w-full truncate text-xs font-bold">{name}</span>
       {cards !== undefined && (
@@ -131,11 +139,13 @@ export function Hand({
 export type SeatPos = 'bottom' | 'left' | 'top' | 'right' | 'top-left' | 'top-right';
 
 /** Where each seat sits around the table, seen from seat 0 (clockwise = to the left). */
-export function seatPositions(seats: number[]): Record<number, SeatPos> {
-  const others = seats.filter((s) => s !== 0);
+/** Table layout around the viewer: `me` sits at the bottom, the others follow clockwise (left, top, right). */
+export function seatPositions(seats: number[], me = 0): Record<number, SeatPos> {
+  const n = Math.max(...seats) + 1;
+  const others = seats.filter((s) => s !== me).sort((a, b) => ((a - me + n) % n) - ((b - me + n) % n));
   const layout: SeatPos[] =
     others.length === 1 ? ['top'] : others.length === 2 ? ['top-left', 'top-right'] : ['left', 'top', 'right'];
-  const out: Record<number, SeatPos> = { 0: 'bottom' };
+  const out: Record<number, SeatPos> = { [me]: 'bottom' };
   others.forEach((s, i) => (out[s] = layout[i]!));
   return out;
 }
@@ -228,5 +238,21 @@ export function StatusLine({ error, text }: { error: string | null; text: string
         {error ?? text}
       </motion.p>
     </AnimatePresence>
+  );
+}
+
+/** Online: countdown to the automatic next deal and who is already ready. */
+export function NextHint({ online }: { online: { nextVotes: number[]; nextAt: number | null } }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+  const left = online.nextAt ? Math.max(0, Math.ceil((online.nextAt - now) / 1000)) : null;
+  return (
+    <p className="mt-3 text-xs text-muted tabular-nums">
+      {left !== null ? `Следующая раздача через ${left} с` : 'Ждём игроков'}
+      {online.nextVotes.length ? ` · готовы: ${online.nextVotes.length}` : ''}
+    </p>
   );
 }

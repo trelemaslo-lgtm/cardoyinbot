@@ -12,7 +12,8 @@
   "dependencies": {
     "@card-arena/shared-types": "workspace:*",
     "hono": "^5.0.2",
-    "jose": "^6.3.1"
+    "jose": "^6.3.1",
+    "@card-arena/game-engines": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261210.1",

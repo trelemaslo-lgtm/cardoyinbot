@@ -28,16 +28,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Telegram native BackButton on nested screens.
   useEffect(() => bindBackButton(!ROOT_PATHS.has(location.pathname), () => navigate(-1)), [location.pathname, navigate]);
 
-  // Deep links: t.me/<bot>/<app>?startapp=room_ABC123 → join-by-code screen.
+  // Deep links: t.me/<bot>/<app>?startapp=room_ABC123 → straight into the room.
   useEffect(() => {
     if (!startParam) return;
     const m = /^room_([A-Z0-9]{6})$/.exec(startParam);
-    if (m) navigate(`/play?code=${m[1]}`, { replace: true });
+    if (m) navigate(`/room/${m[1]}`, { replace: true });
     consumeStartParam();
   }, [startParam, consumeStartParam, navigate]);
 
   // The game table is full-screen: no header, no bottom navigation.
-  if (/^\/bot\/(game|[a-z0-9]+\/play)/.test(location.pathname)) {
+  if (/^\/(bot\/(game|[a-z0-9]+\/play)|room\/)/.test(location.pathname)) {
     return (
       <div className="h-full">
         <div className="ca-backdrop" />

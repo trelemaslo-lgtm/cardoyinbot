@@ -124,3 +124,32 @@ export function useLocalGame<S, A extends { player: number }, V>(spec: LocalGame
 
   return { state, view: spec.view(state, ME), thinking, error, hold, act, nextDeal, restart, clearError: () => setError(null) };
 }
+
+/** What a game table needs from whoever runs the game: the local bot loop or the online room. */
+export interface TableGame<V, A> {
+  view: V;
+  /** Seat that is "thinking" (bots locally; whoever is on the clock online). */
+  thinking: number | null;
+  error: string | null;
+  /** Hold a finished trick on the table for a moment; no moves meanwhile. */
+  hold: boolean;
+  act: (a: WithoutPlayer<A>) => unknown;
+  nextDeal: () => void;
+  restart: () => void;
+}
+
+export interface OnlineTableInfo {
+  /** Seats that already pressed "next" between deals. */
+  nextVotes: number[];
+  nextAt: number | null;
+}
+
+export interface TableProps<V, A> {
+  game: TableGame<V, A>;
+  /** The viewer's seat. */
+  me: number;
+  names: string[];
+  exitTo: string;
+  /** Set when playing online: the final result is shown by the room, not the table. */
+  online?: OnlineTableInfo;
+}
