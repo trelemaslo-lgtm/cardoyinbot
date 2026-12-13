@@ -22,7 +22,7 @@ Treat the bot token as a secret: it signs every user's `initData`. Rotate it wit
 ## 2. Database (Supabase)
 
 1. Create a project (free plan). Choose the region closest to your players.
-2. **SQL Editor** → run, in order: `database/migrations/0001_init.sql`, `0002_functions.sql`,
+2. **SQL Editor** → New query → paste the **contents** of `database/supabase_setup.sql` (all migrations + policies in one file, rebuilt by `scripts/build-supabase-setup.sh`) → Run. Equivalent: run, in order: `database/migrations/0001_init.sql`, `0002_functions.sql`,
    `0003_seed_catalog.sql`, then `database/policies/0001_rls.sql`. Or use psql:
    ```bash
    for f in database/migrations/*.sql database/policies/*.sql; do
