@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@card-arena/game-engines": "workspace:*",
     "@card-arena/shared-types": "workspace:*",
     "@card-arena/ui": "workspace:*",
     "framer-motion": "^15.0.2",

@@ -1,7 +1,7 @@
-import { Hash, Send, Shuffle, Swords } from 'lucide-react';
+import { Bot, Hash, Send, Shuffle, Swords } from 'lucide-react';
 import { GAMES, type GameType } from '@card-arena/shared-types';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { Badge, Button, Glass, PageHeader, PhaseNotice, SectionTitle } from '../components/ui';
 import { haptic, shareInvite } from '../lib/telegram';
 import { useMe } from '../state/session';
@@ -9,6 +9,7 @@ import { cx } from '../components/ui';
 
 export function PlayOnlinePage() {
   const me = useMe();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const initialGame = GAMES.find((g) => g.id === params.get('game'))?.id ?? 'durak';
   const [game, setGame] = useState<GameType>(initialGame);
@@ -46,7 +47,20 @@ export function PlayOnlinePage() {
         ))}
       </div>
 
-      <Glass className="mt-5 p-5">
+      <Glass strong className="mt-5 p-5">
+        <div className="flex items-center gap-3">
+          <span className="bg-accent-gradient grid size-11 place-items-center rounded-2xl text-on-accent"><Bot className="size-5" /></span>
+          <div className="flex-1">
+            <p className="font-bold">Игра с ботами · {selected.title}</p>
+            <p className="text-xs text-muted">{game === 'durak' ? '1–5 соперников, две сложности' : `Движок «${selected.title}» — фаза 3`}</p>
+          </div>
+        </div>
+        <Button className="mt-4" block locked={game !== 'durak'} icon={<Bot className="size-5" />} onClick={() => navigate('/bot')}>
+          Играть с ботами
+        </Button>
+      </Glass>
+
+      <Glass className="mt-3 p-5">
         <div className="flex items-center gap-3">
           <span className="grid size-11 place-items-center rounded-2xl bg-accent/12 text-accent"><Shuffle className="size-5" /></span>
           <div className="flex-1">

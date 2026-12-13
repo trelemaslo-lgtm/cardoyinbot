@@ -15,10 +15,13 @@ Each phase ends with a working, tested project.
 - [x] Bot: `/start` with deep links, `/invite`, `/help`, authenticated internal notification endpoint
 - [x] Tests: 23 unit and integration tests, SQL/RLS assertion suite, CI workflow
 
-## Phase 2 — Дурак and multiplayer
+## Phase 2 — Дурак and multiplayer (in progress)
 
-- `packages/game-engines/durak`: подкидной and переводной with an explicit rules config (number of cards
-  that may be thrown in, passing rules, end-of-game draw handling), plus exhaustive unit tests
+- ✅ `packages/game-engines/src/durak`: pure, deterministic engine for подкидной and переводной with an
+  explicit rules config (first-bout limit 5/6, throw-in by everyone or by neighbours only, transfer rules,
+  draw handling), `legalMoves`/`viewFor` (hidden hands), and unit tests including 1500 bot-vs-bot games
+- ✅ Bot AI (`durak/bot.ts`, easy/normal) and an offline "play vs bots" mode in the Mini App
+  (`/bot`, 1–5 bots). Runs entirely on the device and never touches rating or XP.
 - `workers/game-server`: Durable Object per room, WebSocket Hibernation API, JWT on connect, per-client
   `seq` for duplicate-move protection, hidden-hand filtering, turn timers on DO alarms, reconnection grace
 - API: create room (code + invite link), join by code, matchmaking queue

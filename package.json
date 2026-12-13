@@ -20,6 +20,7 @@
     "dev:db-shim": "tsx scripts/dev-postgrest.ts"
   },
   "devDependencies": {
+    "@card-arena/game-engines": "workspace:*",
     "@card-arena/shared-types": "workspace:*",
     "@types/pg": "^8.23.1",
     "jose": "^6.3.1",

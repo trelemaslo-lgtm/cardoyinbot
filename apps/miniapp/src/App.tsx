@@ -18,6 +18,8 @@ const FriendsPage = lazy(() => import('./pages/Friends').then((m) => ({ default:
 const TournamentsPage = lazy(() => import('./pages/Tournaments').then((m) => ({ default: m.TournamentsPage })));
 const LeaderboardPage = lazy(() => import('./pages/Leaderboard').then((m) => ({ default: m.LeaderboardPage })));
 const ProfilePage = lazy(() => import('./pages/Profile').then((m) => ({ default: m.ProfilePage })));
+const BotSetupPage = lazy(() => import('./pages/BotSetup').then((m) => ({ default: m.BotSetupPage })));
+const BotGamePage = lazy(() => import('./pages/BotGame').then((m) => ({ default: m.BotGamePage })));
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
 
 function Gate() {
@@ -42,6 +44,8 @@ function Gate() {
           <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/bot" element={<BotSetupPage />} />
+          <Route path="/bot/game" element={<BotGamePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
