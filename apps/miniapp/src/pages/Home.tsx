@@ -43,7 +43,7 @@ export function HomePage() {
   return (
     <div>
       <p className="text-sm text-muted">{greeting()},</p>
-      <h1 className="text-[30px] leading-tight font-extrabold tracking-tight">{me.user.firstName}</h1>
+      <h1 className="ca-display text-[32px] leading-tight font-black">{me.user.firstName}</h1>
 
       <Glass strong className="relative mt-5 overflow-hidden px-5 pt-6 pb-5">
         <div className="pointer-events-none absolute -top-16 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-accent/20 blur-3xl" />

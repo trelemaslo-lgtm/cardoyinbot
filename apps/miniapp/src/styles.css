@@ -260,3 +260,104 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .ca-frame, .ca-premium-name, .ca-premium-aura, .ca-back-shine { animation: none; }
 }
+
+/* =====================================================================
+   Premium pass: foil cards, gradient hairlines, metallic buttons, ambient light
+   ===================================================================== */
+
+/* Holographic foil on Premium card backs: a slow rainbow drifting over the art. */
+.ca-foil {
+  background: linear-gradient(115deg, transparent 18%, rgba(255, 80, 200, .22) 32%, rgba(80, 220, 255, .24) 44%, rgba(255, 240, 120, .22) 56%, rgba(120, 255, 170, .18) 66%, transparent 80%) 0 0 / 300% 300%;
+  mix-blend-mode: color-dodge;
+  animation: ca-foil 6s ease-in-out infinite alternate;
+}
+@keyframes ca-foil { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+
+/* Glass panels get a light-catching gradient hairline instead of a flat border. */
+@layer components { .glass, .glass-strong { position: relative; isolation: isolate; } }
+.glass::before, .glass-strong::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ca-accent-2) 55%, transparent) 0%, transparent 32%, transparent 68%, color-mix(in srgb, var(--ca-accent) 30%, transparent) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  z-index: -1;
+}
+
+/* Metallic primary buttons: top highlight, bottom shade, crisp edge. */
+.bg-accent-gradient {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .38) 0%, rgba(255, 255, 255, .06) 46%, rgba(0, 0, 0, 0) 54%, rgba(0, 0, 0, .14) 100%),
+    linear-gradient(135deg, var(--ca-accent-2) 0%, var(--ca-accent) 50%, var(--ca-accent-3) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -1px 0 rgba(0, 0, 0, .25), 0 10px 28px -10px var(--ca-glow);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .25);
+}
+
+/* Ambient light: two soft orbs drifting behind every screen. */
+.ca-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(28% 22% at 30% 30%, color-mix(in srgb, var(--ca-accent) 16%, transparent), transparent 70%),
+    radial-gradient(24% 20% at 70% 70%, color-mix(in srgb, var(--ca-accent-2) 10%, transparent), transparent 70%);
+  animation: ca-drift 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes ca-drift {
+  0% { transform: translate3d(-4%, -2%, 0) rotate(0deg); }
+  100% { transform: translate3d(4%, 3%, 0) rotate(8deg); }
+}
+
+/* Cards you can play right now glow softly. */
+.ca-playable { filter: drop-shadow(0 0 7px var(--ca-glow)) drop-shadow(0 0 2px color-mix(in srgb, var(--ca-accent) 60%, transparent)); }
+
+/* Display headings: tighter, slightly heavier, with a faint metallic edge in dark mode. */
+.ca-display { letter-spacing: -0.02em; }
+:root:not([data-theme='light']) .ca-display {
+  background: linear-gradient(180deg, #fffaf0 0%, #f2e3bd 60%, #d9be7a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Tilt glare (TiltCard). */
+.ca-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  mix-blend-mode: soft-light;
+  background: radial-gradient(60% 50% at var(--gx, 50%) var(--gy, 30%), rgba(255, 255, 255, .75), transparent 70%);
+  opacity: var(--go, 0);
+  transition: opacity .3s ease;
+}
+
+/* Page enter: rise + unblur. */
+@keyframes ca-page-in-blur {
+  from { opacity: 0; transform: translateY(12px) scale(.985); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.ca-page-in { animation: ca-page-in-blur 0.34s cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* Staggered rise for lists (index via --i). */
+@keyframes ca-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.ca-rise { animation: ca-rise .5s cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-foil, .ca-backdrop::before, .ca-page-in, .ca-rise { animation: none; }
+}
+
+/* Sticky top bar: frosted, fading into the page so scrolled content never collides with the logo. */
+.ca-header {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ca-bg) 88%, transparent) 0%, color-mix(in srgb, var(--ca-bg) 55%, transparent) 100%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent);
+  mask-image: linear-gradient(180deg, #000 78%, transparent);
+}

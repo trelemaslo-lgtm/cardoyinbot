@@ -55,7 +55,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-full flex-col">
       <div className="ca-backdrop" />
-      <header className="safe-top sticky top-0 z-30">
+      <header className="ca-header safe-top sticky top-0 z-30">
         <div className="mx-auto flex max-w-lg items-center justify-between px-5 pt-3 pb-2">
           <NavLink to="/" aria-label={tr('Главная')}>
             <Logo size="sm" />

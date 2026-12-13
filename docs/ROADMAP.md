@@ -84,6 +84,10 @@ Each phase ends with a working, tested project.
   engines keep the log in their state, so online rooms show the same sheet
 - ✅ Bigger cards that follow the screen width, deal-in and fly-in animations, a pulsing glow on whose turn it
   is, confetti for a win
+- ✅ Vector card art (`packages/ui/src/art.ts`): suit shapes as SVG paths (no emoji fallback), classic pip
+  layouts, original court-card designs (crown / tiara / plumed cap) and ornamented aces; every back has its own
+  SVG pattern, medallion and emblem, Premium backs add a holographic foil. Showcase tilt (`TiltCard`), 3D
+  flip in the home fan, glow on playable cards, metallic buttons, gradient hairlines, frosted header
 - ⏳ Tournaments with brackets and bot notifications; blocking and reports; cosmetic unlocks beyond card skins
 
 ## Phase 5 — Hardening

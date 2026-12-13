@@ -57,7 +57,7 @@ export function PageHeader({ title, subtitle, right }: { title: string; subtitle
   return (
     <div className="mb-5 flex items-end justify-between gap-3">
       <div>
-        <h1 className="text-[28px] leading-tight font-extrabold tracking-tight">{title}</h1>
+        <h1 className="ca-display text-[28px] leading-tight font-black">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
       {right}

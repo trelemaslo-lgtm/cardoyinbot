@@ -148,7 +148,7 @@ export function Hand({
                 exit={{ opacity: 0, y: -120, scale: 0.8 }}
                 whileTap={{ scale: 0.96 }}
                 transition={{ type: 'spring', stiffness: 380, damping: 30, delay: delay(key(c)) }}
-                className={cx('absolute top-4 rounded-[7px]', dim && !ok && 'brightness-75')}
+                className={cx('absolute top-4 rounded-[7px]', dim && !ok && 'brightness-75', dim && ok && 'ca-playable')}
                 style={{ left: i * step, zIndex: i, transformOrigin: '50% 120%' }}
                 aria-label={`${uiRank(c)} ${SUIT_NAME[c.suit]}${ok ? tr(', можно сыграть') : ''}`}
               >

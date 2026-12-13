@@ -4,6 +4,7 @@ import {
   AVATAR_FRAMES, CARD_SKINS, COIN_PACKS, PREMIUM_PLANS, TABLE_SKIN_INFO, TABLE_SKINS, TITLES,
   type AvatarFrame, type CardSkin, type CoinPackId, type PremiumPlanId, type SettingsPatch, type TableSkin, type TitleId,
 } from '@card-arena/shared-types';
+import { TiltCard } from '../components/TiltCard';
 import { PlayingCard } from '@card-arena/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Avatar } from '../components/Avatar';
@@ -209,7 +210,7 @@ export function ShopPage() {
             className={cx('glass relative flex flex-col items-center rounded-2xl px-1 pt-3 pb-2 disabled:opacity-60', i === COIN_PACKS.length - 1 && 'ring-1 ring-[#f5c542]/60')}
           >
             {p.bonus > 0 && <span className="absolute -top-2 rounded-full bg-danger px-1.5 text-[10px] font-extrabold text-white">+{p.bonus}%</span>}
-            <span className="text-2xl" aria-hidden>{i < 2 ? '🪙' : i < 4 ? '💰' : '💎'}</span>
+            <CoinStack n={i + 2} />
             <Coins value={p.coins} className="mt-1 text-sm" />
             <span className="mt-1.5 w-full rounded-xl bg-accent-gradient py-1 text-center text-xs font-extrabold text-on-accent">
               {busy === `pack:${p.id}` || paying === p.id ? '…' : `⭐ ${p.stars}`}
@@ -242,7 +243,7 @@ export function ShopPage() {
             <Glass key={id} className={cx('relative flex flex-col items-center px-3 pt-4 pb-3', worn && 'outline-2 outline-solid outline-accent')}>
               {info.premium && <span className="absolute top-2 left-2 text-sm" title={tr('Премиум')}>👑</span>}
               <div className="grid h-[86px] place-items-center">
-                {tab === 'card_back' && <PlayingCard faceDown skin={id as CardSkin} width={56} />}
+                {tab === 'card_back' && <TiltCard radius={5}><PlayingCard faceDown skin={id as CardSkin} width={58} /></TiltCard>}
                 {tab === 'table' && (
                   <span className="grid h-[70px] w-[120px] place-items-center rounded-2xl ring-1 ring-white/15" style={{ background: `radial-gradient(110% 90% at 50% 0%, ${TABLE_SKIN_INFO[id as TableSkin].color}, #07070a 120%)` }}>
                     <PlayingCard faceDown skin={me.settings.cardSkin} width={30} />
@@ -293,5 +294,28 @@ export function ShopPage() {
 
       <PremiumBurst show={burst} title={tr('Премиум')} subtitle={tr('Добро пожаловать в клуб!')} onDone={endBurst} />
     </div>
+  );
+}
+
+/** A little pile of gold coins: bigger packs, taller piles (decorative). */
+function CoinStack({ n }: { n: number }) {
+  const piles = n > 4 ? [Math.ceil(n / 2), Math.floor(n / 2)] : [n];
+  return (
+    <span className="flex h-9 items-end justify-center gap-0.5" aria-hidden>
+      {piles.map((count, p) => (
+        <span key={p} className="relative w-7" style={{ height: 10 + (count - 1) * 4 }}>
+          {Array.from({ length: count }, (_, i) => (
+            <motion.span
+              key={i}
+              className="ca-coin absolute left-0 h-[10px] w-7 rounded-[50%]"
+              style={{ bottom: i * 4 }}
+              initial={{ y: -14, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{ delay: 0.15 + (p * count + i) * 0.04, type: 'spring', stiffness: 500, damping: 22 }}
+            />
+          ))}
+        </span>
+      ))}
+    </span>
   );
 }

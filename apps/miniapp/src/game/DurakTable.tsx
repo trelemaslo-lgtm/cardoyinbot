@@ -301,7 +301,7 @@ export function DurakTable({ game, skin, fourColor }: { game: Game; skin: CardSk
                     exit={{ opacity: 0 }}
                     whileTap={{ scale: 0.96 }}
                     transition={{ type: 'spring', stiffness: 380, damping: 30, delay: delay(key(c)) }}
-                    className={cx('absolute top-4 rounded-[7px]', !playable && myTurnToAct && 'brightness-75')}
+                    className={cx('absolute top-4 rounded-[7px]', !playable && myTurnToAct && 'brightness-75', playable && myTurnToAct && 'ca-playable')}
                     style={{ left: i * step, zIndex: i, transformOrigin: '50% 120%' }}
                     aria-label={`${uiRank(c)} ${SUIT_NAME[c.suit]}${playable ? tr(', можно сыграть') : ''}`}
                   >
