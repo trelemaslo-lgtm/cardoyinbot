@@ -1,9 +1,10 @@
 /**
  * CardCoin (CC), Premium, avatar frames, titles, emotes and tiered achievements.
  *
- * CardCoin is earned in the game only (online games, daily bonus, invited friends, achievements).
- * It is never sold for real money, cannot be transferred and cannot be bet. It buys cosmetics and Premium.
- * Prices and rewards here are display copies: the database (0006_economy.sql) is authoritative.
+ * CardCoin is earned in the game (online games, daily bonus, invited friends, achievements) or bought with
+ * Telegram Stars. It buys cosmetics and Premium only: it cannot be transferred, cashed out or bet, and no
+ * game result depends on it. Prices and rewards here are display copies: the database is authoritative
+ * (0006_economy.sql, 0007_payments.sql).
  */
 
 export const AVATAR_FRAMES = ['none', 'frame-silver', 'frame-neon', 'frame-gold', 'frame-royal', 'frame-diamond'] as const;
@@ -55,8 +56,8 @@ export const PREMIUM_PLANS = [
 export type PremiumPlanId = (typeof PREMIUM_PLANS)[number]['id'];
 
 export const DAILY_REWARDS = [50, 60, 70, 80, 100, 120, 250] as const;
-export const REFERRAL_REWARD = 300;
-export const REFERRAL_WELCOME = 150;
+export const REFERRAL_REWARD = 100;
+export const REFERRAL_WELCOME = 50;
 export const GAME_COINS_DAILY_CAP = 300;
 
 /** Achievement tiers, lowest first. Reward is paid in CC when a tier is claimed. */
@@ -141,3 +142,29 @@ export interface ClaimAchievementResponse {
 
 /** Referral deep link payload: startapp=ref_<code>. */
 export const REF_PARAM = /^ref_([0-9a-f]{10})$/i;
+
+/**
+ * CardCoin packs sold for Telegram Stars (currency XTR). Keep in sync with public.star_pack() in
+ * 0007_payments.sql — the database checks the amount again before crediting.
+ */
+export const COIN_PACKS = [
+  { id: 'cc500', stars: 50, coins: 500, bonus: 0 },
+  { id: 'cc1100', stars: 100, coins: 1100, bonus: 10 },
+  { id: 'cc3000', stars: 250, coins: 3000, bonus: 20 },
+  { id: 'cc6500', stars: 500, coins: 6500, bonus: 30 },
+  { id: 'cc14000', stars: 1000, coins: 14000, bonus: 40 },
+  { id: 'cc37500', stars: 2500, coins: 37500, bonus: 50 },
+] as const;
+export type CoinPackId = (typeof COIN_PACKS)[number]['id'];
+
+export function coinPack(id: unknown) {
+  return COIN_PACKS.find((p) => p.id === id) ?? null;
+}
+
+/** Invoice payload: `cc|<pack>|<userId>`. Created by the Worker, checked again when Telegram reports the payment. */
+export function parseStarPayload(payload: unknown): { pack: (typeof COIN_PACKS)[number]; userId: string } | null {
+  if (typeof payload !== 'string') return null;
+  const m = /^cc\|([a-z0-9]{2,16})\|([0-9a-f-]{36})$/.exec(payload);
+  const pack = m ? coinPack(m[1]) : null;
+  return pack ? { pack, userId: m![2]! } : null;
+}

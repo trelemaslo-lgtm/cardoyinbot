@@ -30,6 +30,7 @@ interface TgWebApp {
   enableClosingConfirmation?(): void;
   openTelegramLink(url: string): void;
   openLink(url: string): void;
+  openInvoice?(url: string, cb?: (status: 'paid' | 'cancelled' | 'failed' | 'pending') => void): void;
   onEvent(e: string, cb: () => void): void;
   offEvent(e: string, cb: () => void): void;
   BackButton: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
@@ -149,6 +150,20 @@ export function shareInvite(startParam: string, text: string) {
 }
 
 export const botLink = `https://t.me/${BOT}`;
+
+/**
+ * Opens Telegram's own payment sheet for a Stars invoice. Resolves with the status Telegram reports;
+ * the coins themselves arrive only after the server gets the payment from Telegram.
+ */
+export function openInvoice(url: string): Promise<'paid' | 'cancelled' | 'failed' | 'pending'> {
+  return new Promise((resolve) => {
+    if (tg?.openInvoice && atLeast('6.1')) tg.openInvoice(url, resolve);
+    else {
+      openTelegramLink(url);
+      resolve('pending');
+    }
+  });
+}
 
 /** start_param can also arrive as a plain query param when the app is opened from the bot's web_app button. */
 export function readStartParamFromUrl(): string | null {

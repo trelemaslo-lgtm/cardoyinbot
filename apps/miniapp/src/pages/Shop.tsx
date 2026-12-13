@@ -1,8 +1,8 @@
 import { Check, Crown, Lock, Sparkles } from 'lucide-react';
 import { motion } from 'framer-motion';
 import {
-  AVATAR_FRAMES, CARD_SKINS, PREMIUM_PLANS, TABLE_SKIN_INFO, TABLE_SKINS, TITLES,
-  type AvatarFrame, type CardSkin, type PremiumPlanId, type SettingsPatch, type TableSkin, type TitleId,
+  AVATAR_FRAMES, CARD_SKINS, COIN_PACKS, PREMIUM_PLANS, TABLE_SKIN_INFO, TABLE_SKINS, TITLES,
+  type AvatarFrame, type CardSkin, type CoinPackId, type PremiumPlanId, type SettingsPatch, type TableSkin, type TitleId,
 } from '@card-arena/shared-types';
 import { PlayingCard } from '@card-arena/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -11,7 +11,7 @@ import { Coins, PremiumBurst, TitleLabel } from '../components/Economy';
 import { Button, Glass, PageHeader, Segmented, cx } from '../components/ui';
 import { api, errorText } from '../lib/api';
 import { itemInfo, itemStatus, premiumOf, type ItemKind } from '../lib/cosmetics';
-import { haptic } from '../lib/telegram';
+import { haptic, openInvoice } from '../lib/telegram';
 import { sfx } from '../lib/sound';
 import { useMe, useSession } from '../state/session';
 import { fmtDate, tr } from '../i18n';
@@ -85,6 +85,42 @@ export function ShopPage() {
       sfx.card();
     });
 
+  const [paying, setPaying] = useState<string | null>(null);
+  const [paidNote, setPaidNote] = useState<string | null>(null);
+  const buyCoins = async (pack: CoinPackId) => {
+    setBusy(`pack:${pack}`);
+    setError(null);
+    setPaidNote(null);
+    try {
+      const { url } = await api.coinInvoice(pack);
+      setBusy(null);
+      const status = await openInvoice(url);
+      if (status === 'failed') throw new Error('failed');
+      if (status !== 'paid' && status !== 'pending') return;
+      // Telegram tells the server about the payment separately: wait for the balance to change.
+      setPaying(pack);
+      const before = me.user.coins;
+      for (let i = 0; i < 15; i++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const w = await api.wallet().catch(() => null);
+        if (w && w.coins > before) {
+          setWallet(w);
+          setPaidNote(tr('Зачислено +{0} CC', { 0: w.coins - before }));
+          haptic.notify('success');
+          sfx.success();
+          return;
+        }
+      }
+      if (status === 'paid') setPaidNote(tr('Оплата прошла — монеты появятся через минуту'));
+    } catch (e) {
+      haptic.notify('error');
+      setError(e instanceof Error && e.message === 'failed' ? tr('Оплата не прошла') : errorText(e));
+    } finally {
+      setBusy(null);
+      setPaying(null);
+    }
+  };
+
   const buyPremium = (plan: PremiumPlanId) =>
     run(`plan:${plan}`, async () => {
       const shop = await api.buyPremium(plan);
@@ -121,7 +157,7 @@ export function ShopPage() {
           <div className="min-w-0 flex-1">
             <p className="ca-premium-name text-2xl font-black">{tr('Премиум')}</p>
             <p className="text-xs font-semibold text-[#fff7e0]/75">
-              {premium ? tr('Активен до {0}', { 0: fmtDate(me.user.premiumUntil!, { day: true, time: true }) }) : tr('Только за CardCoin — без реальных денег')}
+              {premium ? tr('Активен до {0}', { 0: fmtDate(me.user.premiumUntil!, { day: true, time: true }) }) : tr('Покупается за CardCoin')}
             </p>
           </div>
         </div>
@@ -152,9 +188,35 @@ export function ShopPage() {
           })}
         </div>
         {me.user.coins < PREMIUM_PLANS[0].price && (
-          <p className="relative mt-2 text-center text-[11px] text-[#fff7e0]/70">{tr('Копите CardCoin: ежедневный бонус, друзья, онлайн-партии и достижения')}</p>
+          <p className="relative mt-2 text-center text-[11px] text-[#fff7e0]/70">{tr('CardCoin: ежедневный бонус, онлайн-партии, достижения или пополнение ниже')}</p>
         )}
       </motion.div>
+
+      <div className="mt-6 mb-3 flex items-end justify-between">
+        <h2 className="text-xs font-bold tracking-[0.18em] text-muted uppercase">{tr('Пополнить CardCoin')}</h2>
+        <span className="text-[11px] font-semibold text-muted">{tr('оплата Telegram Stars ⭐')}</span>
+      </div>
+      {paidNote && <p role="status" className="mb-3 rounded-2xl bg-accent/15 px-4 py-2.5 text-sm font-bold text-accent">{paidNote}</p>}
+      <div className="grid grid-cols-3 gap-2">
+        {COIN_PACKS.map((p, i) => (
+          <motion.button
+            key={p.id}
+            type="button"
+            whileTap={{ scale: 0.95 }}
+            disabled={busy !== null || paying !== null}
+            onClick={() => void buyCoins(p.id)}
+            aria-label={tr('{0} CardCoin за {1} Stars', { 0: p.coins, 1: p.stars })}
+            className={cx('glass relative flex flex-col items-center rounded-2xl px-1 pt-3 pb-2 disabled:opacity-60', i === COIN_PACKS.length - 1 && 'ring-1 ring-[#f5c542]/60')}
+          >
+            {p.bonus > 0 && <span className="absolute -top-2 rounded-full bg-danger px-1.5 text-[10px] font-extrabold text-white">+{p.bonus}%</span>}
+            <span className="text-2xl" aria-hidden>{i < 2 ? '🪙' : i < 4 ? '💰' : '💎'}</span>
+            <Coins value={p.coins} className="mt-1 text-sm" />
+            <span className="mt-1.5 w-full rounded-xl bg-accent-gradient py-1 text-center text-xs font-extrabold text-on-accent">
+              {busy === `pack:${p.id}` || paying === p.id ? '…' : `⭐ ${p.stars}`}
+            </span>
+          </motion.button>
+        ))}
+      </div>
 
       <div className="mt-5">
         <Segmented
@@ -226,7 +288,7 @@ export function ShopPage() {
       </div>
 
       <p className="mt-6 px-2 text-center text-xs leading-relaxed text-muted">
-        {tr('CardCoin зарабатывается только в игре. Его нельзя купить за деньги, передать другому игроку или поставить на кон.')}
+        {tr('CardCoin тратится только на оформление и Премиум. Его нельзя передать другому игроку, вывести или поставить на кон — на результат партий он не влияет.')}
       </p>
 
       <PremiumBurst show={burst} title={tr('Премиум')} subtitle={tr('Добро пожаловать в клуб!')} onDone={endBurst} />

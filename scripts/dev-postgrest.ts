@@ -36,6 +36,8 @@ const ALLOWED: Record<string, string[]> = {
   buy_premium: ['p_user_id', 'p_plan'],
   get_achievements: ['p_user_id'],
   claim_achievement: ['p_user_id', 'p_track'],
+  credit_star_purchase: ['p_user_id', 'p_telegram_id', 'p_pack', 'p_stars', 'p_charge_id'],
+  refund_star_purchase: ['p_charge_id'],
 };
 
 const key = process.env.DEV_SERVICE_KEY ?? 'dev-service-key';

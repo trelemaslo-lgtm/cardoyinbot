@@ -1,5 +1,5 @@
 import type {
-  AchievementTrack, ClaimAchievementResponse, PremiumPlanId, ShopResponse, WalletResponse,
+  AchievementTrack, ClaimAchievementResponse, CoinPackId, PremiumPlanId, ShopResponse, WalletResponse,
   ApiError, AuthResponse, CreateRoomRequest, FriendsResponse, GameType, HistoryEntry, JoinResponse, LeaderboardResponse, MeResponse, ProgressResponse, RoomInfo, SettingsPatch,
 } from '@card-arena/shared-types';
 import { tr } from '../i18n';
@@ -68,6 +68,7 @@ export const api = {
     request<ClaimAchievementResponse>(`/v1/me/achievements/${encodeURIComponent(id)}/claim`, { method: 'POST', body: '{}' }),
   shop: () => request<ShopResponse>('/v1/shop'),
   buyItem: (itemId: string) => request<ShopResponse>('/v1/shop/buy', { method: 'POST', body: JSON.stringify({ itemId }) }),
+  coinInvoice: (pack: CoinPackId) => request<{ url: string }>('/v1/shop/coins', { method: 'POST', body: JSON.stringify({ pack }) }),
   buyPremium: (plan: PremiumPlanId) => request<ShopResponse>('/v1/shop/premium', { method: 'POST', body: JSON.stringify({ plan }) }),
   claimMission: (id: string) => request<ProgressResponse>(`/v1/me/missions/${encodeURIComponent(id)}/claim`, { method: 'POST', body: '{}' }),
 };
@@ -81,6 +82,7 @@ const RULE_TEXT: Record<string, string> = {
   not_owned: 'Сначала купите в магазине',
   skin_locked: 'Это оформление ещё не открыто',
   daily_claimed: 'Бонус за сегодня уже получен',
+  'payments unavailable': 'Оплата сейчас недоступна, попробуйте позже',
   nothing_to_claim: 'Награда уже получена',
   unknown_skin: 'Сервер не обновлён: в Supabase нужно выполнить 0006_economy.sql',
 };

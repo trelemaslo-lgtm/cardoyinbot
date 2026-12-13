@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import { ChevronRight, Gamepad2, Gift, Plus, Settings, ShoppingBag, Swords, Trophy, User, Users, Crown, X } from 'lucide-react';
 import { useState } from 'react';
 import { DailyBonus } from '../components/DailyBonus';
-import { REFERRAL_WELCOME } from '@card-arena/shared-types';
+import { REFERRAL_REWARD, REFERRAL_WELCOME } from '@card-arena/shared-types';
 import { leagueForRating } from '@card-arena/shared-types';
 import { Link, useNavigate } from 'react-router';
 import { CardFan } from '../components/CardFan';
@@ -14,7 +14,7 @@ import { tr } from '../i18n';
 
 const TILES = [
   { to: '/shop', label: tr('Магазин'), hint: tr('Премиум и оформление'), icon: ShoppingBag },
-  { to: '/invite', label: tr('Пригласить'), hint: tr('+300 CC за друга'), icon: Gift },
+  { to: '/invite', label: tr('Пригласить'), hint: tr('+{0} CC за друга', { 0: REFERRAL_REWARD }), icon: Gift },
   { to: '/games', label: tr('Игры'), hint: tr('4 классические игры'), icon: Gamepad2 },
   { to: '/friends', label: tr('Друзья'), hint: tr('Пригласить и играть'), icon: Users },
   { to: '/tournaments', label: tr('Турниры'), hint: tr('Сетки и призы'), icon: Crown },

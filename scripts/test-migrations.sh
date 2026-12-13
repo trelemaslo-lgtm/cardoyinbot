@@ -246,10 +246,10 @@ begin
     'playerCount', 2, 'startedAt', now() - interval '3 minutes', 'finishedAt', now(),
     'players', jsonb_build_array(jsonb_build_object('userId', n, 'seat', 0, 'result', 'loss', 'place', 2)));
   perform public.record_game_result(null, payload);
-  assert (select coins from public.users where id = a) = c0 + 300, 'inviter bonus';
-  assert (select coins from public.users where id = n) = 5 + 150, 'game + welcome bonus';
+  assert (select coins from public.users where id = a) = c0 + 100, 'inviter bonus';
+  assert (select coins from public.users where id = n) = 5 + 50, 'game + welcome bonus';
   perform public.record_game_result(null, payload || jsonb_build_object('matchKey', 'REF:2'));
-  assert (select coins from public.users where id = a) = c0 + 300, 'referral paid once';
+  assert (select coins from public.users where id = a) = c0 + 100, 'referral paid once';
   assert (public.get_wallet(a)->'referral'->>'rewarded')::int = 1;
 
   -- daily cap on game CC
@@ -323,6 +323,25 @@ begin
   update public.users set xp = 650 where id = a;
   assert (select sum(delta) from public.coin_ledger where user_id = a) = (select coins from public.users where id = a), 'ledger matches balance';
 
+  -- Telegram Stars purchases: right pack and buyer only, one credit per charge, refunds take coins back
+  c0 := (select coins from public.users where id = b);
+  w := public.credit_star_purchase(b, 222, 'cc1100', 100, 'charge-1');
+  assert (w->>'credited')::int = 1100 and (select coins from public.users where id = b) = c0 + 1100, w::text;
+  assert (public.credit_star_purchase(b, 222, 'cc1100', 100, 'charge-1')->>'duplicate')::boolean, 'same charge twice';
+  assert (select coins from public.users where id = b) = c0 + 1100;
+  begin perform public.credit_star_purchase(b, 222, 'cc1100', 1, 'charge-2'); raise exception 'expected bad_pack';
+  exception when raise_exception then assert sqlerrm = 'bad_pack', sqlerrm; end;
+  begin perform public.credit_star_purchase(b, 222, 'cc999', 100, 'charge-3'); raise exception 'expected bad_pack';
+  exception when raise_exception then assert sqlerrm = 'bad_pack', sqlerrm; end;
+  begin perform public.credit_star_purchase(b, 111, 'cc500', 50, 'charge-4'); raise exception 'expected buyer_mismatch';
+  exception when raise_exception then assert sqlerrm = 'buyer_mismatch', sqlerrm; end;
+  assert not exists (select 1 from public.star_payments where charge_id in ('charge-2', 'charge-3', 'charge-4'));
+  update public.users set coins = 300 where id = b;
+  w := public.refund_star_purchase('charge-1');
+  assert (w->>'taken')::int = 300 and (select coins from public.users where id = b) = 0, 'refund takes what is left';
+  assert not (public.refund_star_purchase('charge-1')->>'refunded')::boolean, 'refund once';
+  assert not has_function_privilege('authenticated', 'public.credit_star_purchase(uuid, bigint, text, integer, text)', 'execute');
+
   assert not has_function_privilege('anon', 'public.add_coins(uuid, integer, text, text)', 'execute');
   assert not has_function_privilege('authenticated', 'public.buy_premium(uuid, text)', 'execute');
   assert has_function_privilege('service_role', 'public.claim_daily(uuid)', 'execute');
@@ -360,5 +379,5 @@ SQL
 # migrations must be re-runnable for the seed file
 "${PSQL[@]}" -f database/migrations/0003_seed_catalog.sql
 echo "→ seed is idempotent"
-"${PSQL[@]}" -f database/migrations/0006_economy.sql
-echo "→ 0006 is re-runnable"
+"${PSQL[@]}" -f database/migrations/0006_economy.sql -f database/migrations/0007_payments.sql
+echo "→ 0006 and 0007 are re-runnable"

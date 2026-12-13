@@ -16,6 +16,7 @@ import {
   type ShopResponse,
   type WalletResponse,
   PREMIUM_PLANS,
+  coinPack,
   REF_PARAM,
   type GameType,
   type LeaderboardResponse,
@@ -28,6 +29,7 @@ import { DbError, rpc } from './supabase';
 import { MemoryRateLimiter } from './rate-limit';
 import { isOnlineGameId, ONLINE_GAMES } from '@card-arena/game-engines';
 import { issueTicket, verifyTicket } from './tickets';
+import { createCoinInvoice, ensureWebhook, handleUpdate, sameSecret, webhookSecret } from './telegram-bot';
 
 type Vars = { session: SessionClaims };
 type AppCtx = Context<{ Bindings: Env; Variables: Vars }>;
@@ -158,6 +160,14 @@ export function createApp() {
     });
     if (me.user.isBanned) return fail(c, 403, 'forbidden', 'account suspended');
 
+    // Make sure the bot webhook (payments, /start) points here; cheap after the first call in an isolate.
+    const hook = ensureWebhook(c.env, new URL(c.req.url).origin).catch((e) => console.error('webhook setup', e));
+    try {
+      c.executionCtx.waitUntil(hook);
+    } catch {
+      /* no execution context in unit tests */
+    }
+
     const { token, expiresAt } = await issueSession(
       { sub: me.user.id, tg: u.id },
       c.env.SESSION_SECRET,
@@ -171,7 +181,22 @@ export function createApp() {
   });
 
   // --- Everything below requires a valid session.
-  const PUBLIC_PATHS = new Set(['/v1/health', '/v1/auth/telegram']);
+  // --- Telegram bot webhook (payments, /start). Authenticated by the secret token Telegram echoes back.
+  app.post('/v1/telegram/webhook', async (c) => {
+    const got = c.req.header('x-telegram-bot-api-secret-token') ?? '';
+    if (!sameSecret(got, await webhookSecret(c.env))) return fail(c, 401, 'unauthorized', 'bad webhook secret');
+    const update = await readJson(c, 65_536);
+    try {
+      await handleUpdate(c.env, update as Parameters<typeof handleUpdate>[1]);
+    } catch (e) {
+      // 500 makes Telegram deliver the update again: a paid order must not be lost.
+      console.error('webhook', e);
+      return fail(c, 500, 'internal', 'retry later');
+    }
+    return c.json({ ok: true });
+  });
+
+  const PUBLIC_PATHS = new Set(['/v1/health', '/v1/auth/telegram', '/v1/telegram/webhook']);
   const WS_PATH = /^\/v1\/rooms\/[A-Z0-9]{6}\/ws$/;
   app.use('/v1/*', async (c, next) => {
     if (PUBLIC_PATHS.has(c.req.path) || WS_PATH.test(c.req.path)) return next();
@@ -377,6 +402,19 @@ export function createApp() {
     const plan = ((await readJson(c, 512)) as { plan?: unknown }).plan;
     if (!PREMIUM_PLANS.some((p) => p.id === plan)) return fail(c, 400, 'bad_request', 'invalid plan');
     return c.json(await rpc<ShopResponse>(c.env, 'buy_premium', { p_user_id: c.get('session').sub, p_plan: plan }));
+  });
+
+  // CardCoin for Telegram Stars: the Worker makes the invoice; coins arrive only via the payment webhook.
+  app.post('/v1/shop/coins', async (c) => {
+    const pack = coinPack(((await readJson(c, 512)) as { pack?: unknown }).pack);
+    if (!pack) return fail(c, 400, 'bad_request', 'invalid pack');
+    try {
+      await ensureWebhook(c.env, new URL(c.req.url).origin);
+      return c.json({ url: await createCoinInvoice(c.env, c.get('session').sub, pack.id) });
+    } catch (e) {
+      console.error('invoice', e);
+      return fail(c, 503, 'internal', 'payments unavailable');
+    }
   });
 
   app.notFound((c) => fail(c, 404, 'not_found', 'route not found'));

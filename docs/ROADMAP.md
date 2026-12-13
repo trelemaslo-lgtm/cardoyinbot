@@ -64,9 +64,13 @@ Each phase ends with a working, tested project.
   fetched on demand (`voiceGet`). Never autoplayed. Needs testing on real iOS/Android Telegram clients
 - ✅ CardCoin (CC), migration `0006_economy.sql`. Earned only: online games (rated win 20 / draw 10 / loss 5,
   games with bots 6 / 3 / 2, at most 300 CC a day from games), daily login bonus (7-day cycle 50…250, missing a day
-  restarts it), invited friends (300 CC to the inviter and 150 CC to the friend after the friend's first finished
-  online game; new accounts only, up to 50 friends) and achievement tiers. Never sold for money, not transferable,
-  no betting. Every change goes through `add_coins` and is written to `coin_ledger` (idempotent by reference).
+  restarts it), invited friends (100 CC to the inviter and 50 CC to the friend after the friend's first finished
+  online game; new accounts only, up to 50 friends) and achievement tiers. Not transferable, cannot be cashed
+  out or bet, no effect on game results. Every change goes through `add_coins` and is written to `coin_ledger`.
+- ✅ CardCoin packs for Telegram Stars (`0007_payments.sql`): 50⭐→500 … 2500⭐→37 500 CC. The Worker creates
+  the XTR invoice; coins are credited only from the bot webhook's `successful_payment` (webhook secret derived
+  from SESSION_SECRET, set automatically by the deployed Worker), once per Telegram charge id; refunds take the
+  coins back. Bot `/start` replies with a Play button.
 - ✅ Shop: card backs, table cloths, avatar frames and titles for CC; Premium (7 days 900 CC, 30 days 3000 CC):
   premium cosmetics, gold name, entrance animation in the lobby, premium emotes (checked by the game server
   from the signed room ticket), daily bonus ×2, +50% CC from games. Premium items stop showing when it ends.
