@@ -3,7 +3,8 @@ import { RANK_LABEL_RU, SUIT_SYMBOL, suitColor, type Rank, type Suit } from './c
 
 export type CardBackSkin =
   | 'classic' | 'emerald' | 'arctic-blue' | 'sunset' | 'royal-gold'
-  | 'samarkand' | 'sakura' | 'midnight' | 'neon' | 'obsidian';
+  | 'samarkand' | 'sakura' | 'midnight' | 'neon' | 'obsidian'
+  | 'dragon' | 'galaxy' | 'pharaoh' | 'aurora' | 'diamond' | 'king';
 
 export interface PlayingCardProps {
   suit?: Suit;
@@ -17,7 +18,8 @@ export interface PlayingCardProps {
   style?: CSSProperties;
 }
 
-const BACKS: Record<CardBackSkin, { bg: string; border: string; pattern: string; emblem: string; symbol: string; glow?: string }> = {
+/** `shine`: premium backs get a moving light sweep (CSS class `ca-back-shine`, defined by the app). */
+const BACKS: Record<CardBackSkin, { bg: string; border: string; pattern: string; emblem: string; symbol: string; glow?: string; shine?: boolean }> = {
   classic: {
     bg: 'linear-gradient(145deg,#7f1d1d,#450a0a)',
     border: '#fca5a5',
@@ -93,6 +95,57 @@ const BACKS: Record<CardBackSkin, { bg: string; border: string; pattern: string;
     symbol: '◆',
     glow: 'rgba(244,244,245,.3)',
   },
+  dragon: {
+    bg: 'linear-gradient(150deg,#7f1d1d,#3b0a0a 55%,#140404)',
+    border: '#f59e0b',
+    pattern: 'radial-gradient(circle at 50% 100%,transparent 0 4px,rgba(245,158,11,.32) 4px 5px,transparent 5px) 0 0/10px 7px',
+    emblem: '#fbbf24',
+    symbol: '🐉',
+    glow: 'rgba(245,158,11,.4)',
+  },
+  galaxy: {
+    bg: 'radial-gradient(80% 60% at 30% 30%,#7c3aed 0%,transparent 60%),radial-gradient(70% 60% at 75% 75%,#db2777 0%,transparent 60%),#0b0620',
+    border: '#e9d5ff',
+    pattern: 'radial-gradient(circle,rgba(255,255,255,.7) 0 .7px,transparent 1.1px) 0 0/9px 11px,radial-gradient(circle,rgba(255,255,255,.4) 0 .5px,transparent .9px) 4px 5px/13px 7px',
+    emblem: '#f5d0fe',
+    symbol: '✧',
+    glow: 'rgba(216,180,254,.5)',
+  },
+  pharaoh: {
+    bg: 'linear-gradient(160deg,#1e3a8a,#172554 60%,#0b1020)',
+    border: '#facc15',
+    pattern: 'repeating-linear-gradient(0deg,rgba(250,204,21,.22) 0 1px,transparent 1px 7px),repeating-linear-gradient(90deg,rgba(250,204,21,.12) 0 1px,transparent 1px 14px)',
+    emblem: '#fde047',
+    symbol: '☥',
+    glow: 'rgba(250,204,21,.45)',
+  },
+  aurora: {
+    bg: 'linear-gradient(170deg,#064e3b 0%,#0f766e 30%,#4c1d95 70%,#0b1020 100%)',
+    border: '#a7f3d0',
+    pattern: 'repeating-linear-gradient(115deg,rgba(167,243,208,.16) 0 3px,transparent 3px 11px)',
+    emblem: '#ecfeff',
+    symbol: '✺',
+    glow: 'rgba(94,234,212,.6)',
+    shine: true,
+  },
+  diamond: {
+    bg: 'linear-gradient(145deg,#0c4a6e,#082f49 55%,#020617)',
+    border: '#bae6fd',
+    pattern: 'conic-gradient(from 45deg,rgba(186,230,253,.22) 0 25%,transparent 0 50%,rgba(186,230,253,.1) 0 75%,transparent 0) 0 0/10px 10px',
+    emblem: '#e0f2fe',
+    symbol: '💎',
+    glow: 'rgba(125,211,252,.65)',
+    shine: true,
+  },
+  king: {
+    bg: 'linear-gradient(145deg,#3b0764,#1e0638 55%,#0a0214)',
+    border: '#fcd34d',
+    pattern: 'repeating-linear-gradient(45deg,rgba(252,211,77,.22) 0 1px,transparent 1px 6px),repeating-linear-gradient(-45deg,rgba(252,211,77,.22) 0 1px,transparent 1px 6px)',
+    emblem: '#fde68a',
+    symbol: '👑',
+    glow: 'rgba(252,211,77,.6)',
+    shine: true,
+  },
 };
 
 export function PlayingCard({ suit = 'spades', rank = 'A', faceDown = false, skin = 'classic', fourColor = false, width = 72, className, style }: PlayingCardProps) {
@@ -110,13 +163,14 @@ export function PlayingCard({ suit = 'spades', rank = 'A', faceDown = false, ski
   };
 
   if (faceDown) {
-    const b = BACKS[skin];
+    const b = BACKS[skin] ?? BACKS.classic;
     return (
       <div className={className} style={{ ...base, background: b.bg, padding: Math.max(3, width * 0.06) }} aria-label="Карта рубашкой вверх" role="img">
         <div style={{ position: 'absolute', inset: Math.max(3, width * 0.06), borderRadius: radius * 0.7, border: `1px solid ${b.border}`, background: b.pattern, opacity: 0.95, boxShadow: b.glow ? `inset 0 0 ${width * 0.18}px ${b.glow}` : undefined }} />
         <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: b.emblem, fontSize: width * 0.34, fontWeight: 800, textShadow: b.glow ? `0 0 ${width * 0.12}px ${b.glow}, 0 1px 6px rgba(0,0,0,.5)` : '0 1px 6px rgba(0,0,0,.5)' }}>
           {b.symbol}
         </div>
+        {b.shine && <div className="ca-back-shine" style={{ position: 'absolute', inset: 0, borderRadius: radius, overflow: 'hidden', pointerEvents: 'none' }} />}
       </div>
     );
   }

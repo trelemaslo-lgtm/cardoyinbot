@@ -62,6 +62,16 @@ Each phase ends with a working, tested project.
 - ✅ Voice messages in table chat: up to 15 s, ≤120 KB, audio MIME allow-list checked on the server
   (`checkVoice`), shares the text rate limit; the last 20 clips are kept in Durable Object storage and
   fetched on demand (`voiceGet`). Never autoplayed. Needs testing on real iOS/Android Telegram clients
+- ✅ CardCoin (CC), migration `0006_economy.sql`. Earned only: online games (rated win 20 / draw 10 / loss 5,
+  games with bots 6 / 3 / 2, at most 300 CC a day from games), daily login bonus (7-day cycle 50…250, missing a day
+  restarts it), invited friends (300 CC to the inviter and 150 CC to the friend after the friend's first finished
+  online game; new accounts only, up to 50 friends) and achievement tiers. Never sold for money, not transferable,
+  no betting. Every change goes through `add_coins` and is written to `coin_ledger` (idempotent by reference).
+- ✅ Shop: card backs, table cloths, avatar frames and titles for CC; Premium (7 days 900 CC, 30 days 3000 CC):
+  premium cosmetics, gold name, entrance animation in the lobby, premium emotes (checked by the game server
+  from the signed room ticket), daily bonus ×2, +50% CC from games. Premium items stop showing when it ends.
+- ✅ Tiered achievements: 11 tracks × 7 tiers (Bronze, Silver, Gold, Crown, Brilliant, Conqueror, King), values
+  computed in SQL from server-recorded data; each tier pays CC once.
 - ✅ Lobby seat changes: sit in an empty or bot seat at once; swap with another player only if they accept
   (request expires after 60 s). In 4-player Козёл the lobby groups seats into Team A and Team B
 - ✅ Cosmetics earned by level, enforced in SQL (`check_cosmetic`, migration `0005_cosmetics.sql`):

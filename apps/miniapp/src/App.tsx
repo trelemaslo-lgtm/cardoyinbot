@@ -75,6 +75,8 @@ const KozelGamePage = lazy(() => import('./pages/KozelGame').then((m) => ({ defa
 const G108GamePage = lazy(() => import('./pages/G108Game').then((m) => ({ default: m.G108GamePage })));
 const ThousandGamePage = lazy(() => import('./pages/ThousandGame').then((m) => ({ default: m.ThousandGamePage })));
 const RoomPage = lazy(() => import('./pages/Room').then((m) => ({ default: m.RoomPage })));
+const ShopPage = lazy(() => import('./pages/Shop').then((m) => ({ default: m.ShopPage })));
+const InvitePage = lazy(() => import('./pages/Invite').then((m) => ({ default: m.InvitePage })));
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
 
 function Gate() {
@@ -101,6 +103,8 @@ function Gate() {
           <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/shop" element={<ShopPage />} />
+          <Route path="/invite" element={<InvitePage />} />
           <Route path="/room/:code" element={<RoomPage />} />
           <Route path="/bot" element={<BotSetupPage />} />
           <Route path="/bot/game" element={<BotGamePage />} />

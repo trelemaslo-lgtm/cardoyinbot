@@ -1,0 +1,143 @@
+/**
+ * CardCoin (CC), Premium, avatar frames, titles, emotes and tiered achievements.
+ *
+ * CardCoin is earned in the game only (online games, daily bonus, invited friends, achievements).
+ * It is never sold for real money, cannot be transferred and cannot be bet. It buys cosmetics and Premium.
+ * Prices and rewards here are display copies: the database (0006_economy.sql) is authoritative.
+ */
+
+export const AVATAR_FRAMES = ['none', 'frame-silver', 'frame-neon', 'frame-gold', 'frame-royal', 'frame-diamond'] as const;
+export type AvatarFrame = (typeof AVATAR_FRAMES)[number];
+
+export const AVATAR_FRAME_INFO: Record<AvatarFrame, { title: string; price?: number; premium?: boolean }> = {
+  none: { title: 'Без рамки' },
+  'frame-silver': { title: 'Серебро', price: 400 },
+  'frame-neon': { title: 'Неон', price: 700 },
+  'frame-gold': { title: 'Золото', premium: true },
+  'frame-royal': { title: 'Корона', premium: true },
+  'frame-diamond': { title: 'Бриллиант', premium: true },
+};
+
+export const TITLES = [
+  'none', 'title-rookie', 'title-strategist', 'title-master', 'title-veteran', 'title-legend', 'title-premium', 'title-king',
+] as const;
+export type TitleId = (typeof TITLES)[number];
+
+export const TITLE_INFO: Record<TitleId, { title: string; minLevel: number; price?: number; premium?: boolean }> = {
+  none: { title: 'Без титула', minLevel: 1 },
+  'title-rookie': { title: 'Новичок', minLevel: 1 },
+  'title-strategist': { title: 'Стратег', minLevel: 5 },
+  'title-master': { title: 'Мастер карт', minLevel: 15 },
+  'title-veteran': { title: 'Ветеран', minLevel: 25 },
+  'title-legend': { title: 'Легенда', minLevel: 1, price: 1500 },
+  'title-premium': { title: 'Премиум', minLevel: 1, premium: true },
+  'title-king': { title: 'Король стола', minLevel: 1, premium: true },
+};
+
+/** Quick reactions in a room. The second set needs Premium (checked by the game server). */
+export const EMOTES_FREE = ['👍', '😂', '😮', '😢', '😡', '🤝'] as const;
+export const EMOTES_PREMIUM = ['🔥', '👑', '💎', '😎', '🤯', '🎉', '🃏', '😈'] as const;
+export const EMOTES = [...EMOTES_FREE, ...EMOTES_PREMIUM] as const;
+export type Emote = (typeof EMOTES)[number];
+export const EMOTE_GAP_MS = 1500;
+
+export function isEmote(v: unknown): v is Emote {
+  return typeof v === 'string' && (EMOTES as readonly string[]).includes(v);
+}
+export function emoteNeedsPremium(e: Emote): boolean {
+  return (EMOTES_PREMIUM as readonly string[]).includes(e);
+}
+
+export const PREMIUM_PLANS = [
+  { id: 'week', days: 7, price: 900 },
+  { id: 'month', days: 30, price: 3000 },
+] as const;
+export type PremiumPlanId = (typeof PREMIUM_PLANS)[number]['id'];
+
+export const DAILY_REWARDS = [50, 60, 70, 80, 100, 120, 250] as const;
+export const REFERRAL_REWARD = 300;
+export const REFERRAL_WELCOME = 150;
+export const GAME_COINS_DAILY_CAP = 300;
+
+/** Achievement tiers, lowest first. Reward is paid in CC when a tier is claimed. */
+export const TIERS = [
+  { id: 'bronze', title: 'Бронза', color: '#cd7f32', reward: 50 },
+  { id: 'silver', title: 'Серебро', color: '#c0c7d0', reward: 100 },
+  { id: 'gold', title: 'Золото', color: '#f5c542', reward: 200 },
+  { id: 'crown', title: 'Корона', color: '#ff9f1c', reward: 400 },
+  { id: 'brilliant', title: 'Бриллиант', color: '#5ee7ff', reward: 800 },
+  { id: 'conqueror', title: 'Завоеватель', color: '#ff4d6d', reward: 1500 },
+  { id: 'king', title: 'Король', color: '#b388ff', reward: 3000 },
+] as const;
+export type TierId = (typeof TIERS)[number]['id'];
+
+export function isPremiumActive(premiumUntil: string | null | undefined, now = Date.now()): boolean {
+  return !!premiumUntil && Date.parse(premiumUntil) > now;
+}
+
+export type CosmeticStatus = 'ok' | 'unknown' | 'locked' | 'not_owned' | 'premium_required';
+
+export interface ShopItem {
+  id: string;
+  kind: 'card_back' | 'table' | 'avatar_frame' | 'title' | 'card_face';
+  title: string;
+  price: number | null;
+  premium: boolean;
+  minLevel: number;
+  status: CosmeticStatus;
+}
+
+export interface ShopResponse {
+  coins: number;
+  premiumUntil: string | null;
+  plans: { id: PremiumPlanId; days: number; price: number }[];
+  items: ShopItem[];
+}
+
+export interface WalletResponse {
+  coins: number;
+  premiumUntil: string | null;
+  daily: {
+    /** Days in a row including today if claimed; 0 when the streak is broken. */
+    streak: number;
+    claimedToday: boolean;
+    /** Which day of the 7-day cycle the next claim pays (1..7), null if already claimed today. */
+    nextDay: number | null;
+    multiplier: number;
+    rewards: number[];
+    totalDays: number;
+  };
+  referral: {
+    code: string;
+    invited: number;
+    rewarded: number;
+    earned: number;
+    friends: { firstName: string; photoUrl: string | null; rewarded: boolean; joinedAt: string }[];
+  };
+  ledger: { delta: number; reason: string; at: string }[];
+  /** Present after claiming the daily bonus. */
+  reward?: number;
+}
+
+export interface AchievementTrack {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  gameType: string | null;
+  thresholds: number[];
+  value: number;
+  /** Tiers reached (0..7). */
+  reached: number;
+  /** Tiers already paid out (0..7). */
+  claimed: number;
+}
+
+export interface ClaimAchievementResponse {
+  reward: number;
+  coins: number;
+  tracks: AchievementTrack[];
+}
+
+/** Referral deep link payload: startapp=ref_<code>. */
+export const REF_PARAM = /^ref_([0-9a-f]{10})$/i;

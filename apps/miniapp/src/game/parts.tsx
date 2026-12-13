@@ -28,6 +28,27 @@ export function TableHeader({ title, exitTo, right }: { title: string; exitTo: s
 /** Online tables: which display names belong to people (they get a person icon instead of the bot icon). */
 export const HumanNames = createContext<ReadonlySet<string> | null>(null);
 
+/** Online tables: Premium and avatar frame per display name. */
+export const SeatLooks = createContext<ReadonlyMap<string, { premium?: boolean; frame?: string }> | null>(null);
+
+export function useSeatLook(name: string) {
+  return useContext(SeatLooks)?.get(name) ?? null;
+}
+
+/** Frame ring and crown drawn over a round seat icon (the parent must be `relative`). */
+export function SeatDecor({ name }: { name: string }) {
+  const look = useSeatLook(name);
+  if (!look) return null;
+  return (
+    <>
+      {look.frame && look.frame !== 'none' && <span className="ca-frame" data-frame={look.frame} style={{ inset: -5, padding: 3 }} />}
+      {(look.premium || look.frame === 'frame-royal') && (
+        <span className="pointer-events-none absolute -top-3.5 left-1/2 -translate-x-1/2 text-[13px] drop-shadow" aria-hidden>👑</span>
+      )}
+    </>
+  );
+}
+
 export function SeatIcon({ name, me, className }: { name: string; me?: boolean; className?: string }) {
   const humans = useContext(HumanNames);
   return me || humans?.has(name) ? <User className={className} /> : <Bot className={className} />;
@@ -63,13 +84,14 @@ export function SeatBadge({
       </AnimatePresence>
       <div
         className={cx(
-          'grid size-10 place-items-center rounded-full bg-surface-strong ring-2 transition-all',
+          'relative grid size-10 place-items-center rounded-full bg-surface-strong ring-2 transition-all',
           active ? 'ring-accent shadow-[0_0_18px_var(--ca-glow)] ca-pulse' : highlight === 'partner' ? 'ring-accent/40' : 'ring-line',
         )}
       >
         <SeatIcon name={name} me={me} className="size-5 text-accent" />
+        <SeatDecor name={name} />
       </div>
-      <span className="mt-1 max-w-full truncate text-xs font-bold">{name}</span>
+      <SeatName name={name} />
       {cards !== undefined && (
         <span className="flex items-center gap-1 text-[11px] font-semibold text-muted tabular-nums">
           <Layers className="size-3" /> {cards}
@@ -272,4 +294,9 @@ export function NextHint({ online }: { online: { nextVotes: number[]; nextAt: nu
       {online.nextVotes.length ? tr(' · готовы: {0}', { 0: online.nextVotes.length }) : ''}
     </p>
   );
+}
+
+export function SeatName({ name }: { name: string }) {
+  const look = useSeatLook(name);
+  return <span className={cx('mt-1 max-w-full truncate text-xs font-bold', look?.premium && 'ca-premium-name')}>{name}</span>;
 }

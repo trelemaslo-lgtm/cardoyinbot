@@ -11,6 +11,12 @@ export interface PublicUser {
   xp: number;
   level: number;
   createdAt: string;
+  /** CardCoin balance. */
+  coins: number;
+  /** ISO time Premium ends, null when not active. */
+  premiumUntil: string | null;
+  /** Personal referral code (link: startapp=ref_<code>). */
+  refCode: string;
 }
 
 export interface GameStats {
@@ -28,6 +34,8 @@ export interface MeResponse {
   user: PublicUser;
   stats: GameStats[];
   settings: UserSettings;
+  /** Cosmetic item ids bought in the shop. */
+  owned: string[];
 }
 
 export interface AuthResponse extends MeResponse {

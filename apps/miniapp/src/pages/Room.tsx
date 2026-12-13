@@ -1,21 +1,23 @@
 import type { durak, g108, kozel, thousand } from '@card-arena/game-engines';
 import { durak as D, g108 as G, kozel as K, thousand as T } from '@card-arena/game-engines';
-import { EMOTES, GAMES, type FriendEntry, type PlayerResult, type RoomInfo } from '@card-arena/shared-types';
+import { EMOTES_FREE, EMOTES_PREMIUM, GAMES, type FriendEntry, type PlayerResult, type RoomInfo } from '@card-arena/shared-types';
+import { PremiumBurst, TitleLabel } from '../components/Economy';
+import { premiumOf } from '../lib/cosmetics';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeftRight, Bot, Check, Copy, Crown, Loader2, LogOut, Plus, RotateCcw, Send, Smile, Trophy, UserPlus, Users, WifiOff, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { Badge, Button, cx, Glass } from '../components/ui';
 import { DurakTable, type DurakGame } from '../game/DurakTable';
-import { HumanNames, ResultModal } from '../game/parts';
+import { HumanNames, ResultModal, SeatLooks } from '../game/parts';
 import { bubbleFor, errorText as durakErrorText } from '../game/useBotGame';
 import type { TableGame } from '../game/useLocalGame';
 import { useOnlineRoom, type GameFrame, type OnlineRoom } from '../game/useOnlineRoom';
 import { api } from '../lib/api';
 import { haptic, shareInvite } from '../lib/telegram';
 import { sfx } from '../lib/sound';
-import { useMe } from '../state/session';
+import { useMe, useSession } from '../state/session';
 import { errorText as g108ErrorText, G108Table } from './G108Game';
 import { errorText as kozelErrorText, KozelTable } from './KozelGame';
 import { errorText as thousandErrorText, ThousandTable } from './ThousandGame';
@@ -150,13 +152,19 @@ function Lobby({ r, room, you, onLeave }: { r: OnlineRoom; room: RoomInfo; you: 
           <Bot className="size-5" />
         </span>
       ) : (
-        <Avatar name={s.name} src={s.photoUrl} size={40} />
+        <Avatar name={s.name} src={s.photoUrl} size={40} frame={s.frame} premium={s.premium} />
       )}
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1 truncate font-bold">
-          {s.kind === 'empty' ? <span className="text-muted">{tr('Свободно')}</span> : s.seat === you ? tr('{0} (вы)', { 0: s.name }) : s.name}
+          {s.kind === 'empty' ? (
+            <span className="text-muted">{tr('Свободно')}</span>
+          ) : (
+            <span className={cx('truncate', s.premium && 'ca-premium-name')}>{s.seat === you ? tr('{0} (вы)', { 0: s.name }) : s.name}</span>
+          )}
+          {s.premium && <span className="text-xs" title={tr('Премиум')}>👑</span>}
           {s.userId && s.userId === room.hostId && <Crown className="size-3.5 text-accent" />}
         </p>
+        {s.kind === 'human' && s.title && s.title !== 'none' && <TitleLabel id={s.title} className="mb-0.5 px-1.5! py-0! text-[9px]!" />}
         {s.kind === 'human' && (
           <p className="text-xs text-muted tabular-nums">
             {tr('Ур.')} {s.level ?? 1} {tr('· рейтинг')} {s.rating ?? 1000}
@@ -202,6 +210,7 @@ function Lobby({ r, room, you, onLeave }: { r: OnlineRoom; room: RoomInfo; you: 
 
   return (
     <div className="safe-top mx-auto flex min-h-dvh max-w-lg flex-col px-4 pb-8">
+      <PremiumEntrance room={room} you={you} />
       <div className="flex items-center justify-between pt-3 pr-12">
         <button type="button" onClick={onLeave} className="flex items-center gap-1 rounded-full px-2 py-1 text-sm font-bold text-muted">
           <LogOut className="size-4" /> {tr('Выйти')}
@@ -380,6 +389,10 @@ function useHold(game: string, view: unknown) {
 function OnlineGame({ r, room, you, frame, onLeave }: { r: OnlineRoom; room: RoomInfo; you: number; frame: GameFrame; onLeave: () => void }) {
   const me = useMe();
   const names = room.seats.map((s, i) => (i === you ? tr('Вы') : s.name || tr('Игрок {0}', { 0: i + 1 })));
+  const looks = useMemo(
+    () => new Map(room.seats.filter((s) => s.kind === 'human' && (s.premium || (s.frame && s.frame !== 'none'))).map((s) => [s.seat === you ? tr('Вы') : s.name, { premium: s.premium, frame: s.frame }])),
+    [room.seats, you],
+  );
   const humanNames = useMemo(() => new Set(room.seats.filter((s, i) => s.kind === 'human' && i !== you).map((s) => s.name)), [room.seats, you]);
   const hold = useHold(room.game, frame.view);
   const thinking = frame.awaiting.find((i) => i !== you) ?? null;
@@ -439,10 +452,12 @@ function OnlineGame({ r, room, you, frame, onLeave }: { r: OnlineRoom; room: Roo
 
   return (
     <HumanNames.Provider value={humanNames}>
+      <SeatLooks.Provider value={looks}>
       {table}
       <TurnClock frame={frame} you={you} names={names} />
       <Emotes r={r} names={names} />
       <Results r={r} room={room} you={you} onLeave={onLeave} sheet={sheetFor(room.game, frame.view, you, names)} />
+      </SeatLooks.Provider>
     </HumanNames.Provider>
   );
 }
@@ -475,6 +490,9 @@ function TurnClock({ frame, you, names }: { frame: GameFrame; you: number; names
 
 function Emotes({ r, names }: { r: OnlineRoom; names: string[] }) {
   const [open, setOpen] = useState(false);
+  const me = useMe();
+  const premium = premiumOf(me);
+  const [hint, setHint] = useState(false);
   const list = Object.entries(r.emotes);
   return (
     <>
@@ -490,23 +508,38 @@ function Emotes({ r, names }: { r: OnlineRoom; names: string[] }) {
       <div className="fixed right-2 bottom-[calc(env(safe-area-inset-bottom)+175px)] z-40 flex flex-col items-end gap-1">
         <AnimatePresence>
           {open && (
-            <motion.div initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className="glass-strong flex flex-col gap-1 rounded-2xl p-1">
-              {EMOTES.map((e) => (
-                <button
-                  key={e}
-                  type="button"
-                  className="grid size-9 place-items-center rounded-xl text-xl active:scale-90"
-                  onClick={() => {
-                    r.send({ t: 'emote', e });
-                    setOpen(false);
-                  }}
-                >
-                  {e}
-                </button>
+            <motion.div initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className="glass-strong flex max-h-[52dvh] gap-1 rounded-2xl p-1">
+              {[EMOTES_FREE, EMOTES_PREMIUM].map((set, col) => (
+                <div key={col} className={cx('flex flex-col gap-1 overflow-y-auto', col === 1 && 'rounded-xl bg-[#f5c542]/10 ring-1 ring-[#f5c542]/30')}>
+                  {set.map((e) => {
+                    const locked = col === 1 && !premium;
+                    return (
+                      <button
+                        key={e}
+                        type="button"
+                        aria-label={locked ? tr('Премиум-реакция {0}', { 0: e }) : e}
+                        className={cx('relative grid size-9 place-items-center rounded-xl text-xl active:scale-90', locked && 'opacity-40 grayscale')}
+                        onClick={() => {
+                          if (locked) {
+                            haptic.notify('error');
+                            setHint(true);
+                            setTimeout(() => setHint(false), 2200);
+                            return;
+                          }
+                          r.send({ t: 'emote', e });
+                          setOpen(false);
+                        }}
+                      >
+                        {e}
+                      </button>
+                    );
+                  })}
+                </div>
               ))}
             </motion.div>
           )}
         </AnimatePresence>
+        {hint && <span className="rounded-full bg-[#f5c542] px-3 py-1 text-xs font-bold text-[#2a1d05] shadow">👑 {tr('Эти реакции — с Премиумом')}</span>}
         <button type="button" aria-label={tr('Эмоции')} onClick={() => setOpen((v) => !v)} className="glass grid size-9 place-items-center rounded-full text-muted">
           <Smile className="size-5" />
         </button>
@@ -515,13 +548,43 @@ function Emotes({ r, names }: { r: OnlineRoom; names: string[] }) {
   );
 }
 
+/** Lobby: the Premium animation when a Premium player sits down (and for yourself when you come in). */
+function PremiumEntrance({ room, you }: { room: RoomInfo; you: number }) {
+  const seen = useRef<Set<string> | null>(null);
+  const [show, setShow] = useState<string | null>(null);
+  const done = useCallback(() => setShow(null), []);
+  useEffect(() => {
+    const humans = room.seats.filter((s) => s.kind === 'human' && s.userId);
+    if (!seen.current) {
+      seen.current = new Set(humans.map((s) => s.userId!));
+      const mine = room.seats[you];
+      if (mine?.premium) setShow(mine.name);
+      return;
+    }
+    for (const s of humans) {
+      if (seen.current.has(s.userId!)) continue;
+      seen.current.add(s.userId!);
+      if (s.premium) {
+        setShow(s.name);
+        sfx.success();
+      }
+    }
+  }, [room.seats, you]);
+  return <PremiumBurst show={show !== null} title={show ?? ''} subtitle={tr('Премиум-игрок за столом')} onDone={done} />;
+}
+
 const RESULT_LABEL: Record<PlayerResult['result'], string> = { win: tr('победа'), loss: tr('поражение'), draw: tr('ничья'), abandoned: tr('вышел') };
 
 function Results({ r, room, you, onLeave, sheet }: { r: OnlineRoom; room: RoomInfo; you: number; onLeave: () => void; sheet: Sheet | null }) {
   const me = useMe();
+  const { refresh } = useSession();
   const results = r.results;
   const mine = results?.find((x) => x.seat === you) ?? null;
   const [show, setShow] = useState(false);
+  // The game paid XP and CardCoin on the server: pick up the new balance and level.
+  useEffect(() => {
+    if (results) refresh().catch(() => undefined);
+  }, [results, refresh]);
   useEffect(() => {
     if (!results) return setShow(false);
     // Let the last move land on the table first.

@@ -194,3 +194,69 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .ca-pulse { animation: none; }
 }
+
+/* ---------- Table cloths sold in the shop / with Premium ---------- */
+.ca-backdrop[data-felt='ruby'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #a3123a 0%, #3a0414 55%, #07070a 100%); }
+[data-theme='light'] .ca-backdrop[data-felt='ruby'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #ffd0dc 0%, #fdeef2 60%, #f4f7fc 100%); }
+.ca-backdrop[data-felt='ocean'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #0c6aa6 0%, #04263f 55%, #07070a 100%); }
+[data-theme='light'] .ca-backdrop[data-felt='ocean'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #cfeaff 0%, #eaf6ff 60%, #f4f7fc 100%); }
+.ca-backdrop[data-felt='velvet-gold'] { --ca-felt: radial-gradient(60% 40% at 50% 0%, rgba(255, 214, 102, .35) 0%, transparent 70%), radial-gradient(120% 90% at 50% 0%, #6b4c0c 0%, #2a1c04 55%, #07070a 100%); }
+[data-theme='light'] .ca-backdrop[data-felt='velvet-gold'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #ffeab0 0%, #fff7e0 60%, #f4f7fc 100%); }
+.ca-backdrop[data-felt='cosmos'] { --ca-felt: radial-gradient(circle, rgba(255,255,255,.5) 0 1px, transparent 1.5px) 0 0/37px 41px, radial-gradient(circle, rgba(200,180,255,.35) 0 1px, transparent 1.5px) 13px 19px/53px 47px, radial-gradient(120% 90% at 50% 0%, #3b1a7a 0%, #120630 55%, #05030c 100%); }
+[data-theme='light'] .ca-backdrop[data-felt='cosmos'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #e3d7ff 0%, #f2edff 60%, #f4f7fc 100%); }
+
+/* ---------- CardCoin ---------- */
+.ca-coin {
+  background: radial-gradient(circle at 35% 30%, #fff4c2 0%, #f5c542 45%, #b7791f 100%);
+  box-shadow: inset 0 -1px 0 rgba(0,0,0,.25), 0 0 0 1px rgba(183,121,31,.6);
+}
+
+/* ---------- Avatar frames ---------- */
+.ca-frame {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  padding: 3px;
+  pointer-events: none;
+  background: var(--ca-frame);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.ca-frame[data-frame='frame-silver'] { --ca-frame: conic-gradient(#f8fafc, #94a3b8, #e2e8f0, #64748b, #f8fafc); }
+.ca-frame[data-frame='frame-neon'] { --ca-frame: conic-gradient(#22d3ee, #ec4899, #a855f7, #22d3ee); filter: drop-shadow(0 0 4px #22d3ee); animation: ca-spin 4s linear infinite; }
+.ca-frame[data-frame='frame-gold'],
+.ca-frame[data-frame='frame-royal'] { --ca-frame: conic-gradient(#fff7cc, #f5c542, #a16207, #fde68a, #f5c542, #fff7cc); filter: drop-shadow(0 0 6px rgba(245,197,66,.75)); animation: ca-spin 6s linear infinite; }
+.ca-frame[data-frame='frame-diamond'] { --ca-frame: conic-gradient(#e0f2fe, #38bdf8, #f0f9ff, #818cf8, #67e8f9, #e0f2fe); filter: drop-shadow(0 0 7px rgba(103,232,249,.8)); animation: ca-spin 3.5s linear infinite; }
+@keyframes ca-spin { to { transform: rotate(360deg); } }
+
+/* ---------- Premium ---------- */
+.ca-premium-name {
+  background: linear-gradient(100deg, #b7791f 0%, #f5c542 30%, #fff7cc 50%, #f5c542 70%, #b7791f 100%) 0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ca-shimmer 3s linear infinite;
+}
+.ca-premium-card {
+  background:
+    radial-gradient(80% 60% at 20% 0%, rgba(255, 226, 140, .35), transparent 60%),
+    radial-gradient(70% 70% at 100% 100%, rgba(179, 136, 255, .28), transparent 60%),
+    linear-gradient(150deg, #2a1d05 0%, #120c02 60%, #0b0716 100%);
+  border: 1px solid rgba(245, 197, 66, .45);
+  color: #fff7e0;
+}
+.ca-premium-aura { box-shadow: 0 0 0 2px rgba(245,197,66,.7), 0 0 18px 2px rgba(245,197,66,.55); animation: ca-aura 2.4s ease-in-out infinite; }
+@keyframes ca-aura { 50% { box-shadow: 0 0 0 2px rgba(255,247,204,.9), 0 0 28px 6px rgba(245,197,66,.75); } }
+@keyframes ca-shimmer { to { background-position: -200% 0; } }
+
+.ca-back-shine {
+  background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.55) 48%, rgba(255,255,255,.15) 55%, transparent 70%) -150% 0 / 250% 100% no-repeat;
+  mix-blend-mode: screen;
+  animation: ca-back-shine 3.2s ease-in-out infinite;
+}
+@keyframes ca-back-shine { 0%, 35% { background-position: 150% 0; } 100% { background-position: -150% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-frame, .ca-premium-name, .ca-premium-aura, .ca-back-shine { animation: none; }
+}

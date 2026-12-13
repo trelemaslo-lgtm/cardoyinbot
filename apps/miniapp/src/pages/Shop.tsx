@@ -1,0 +1,235 @@
+import { Check, Crown, Lock, Sparkles } from 'lucide-react';
+import { motion } from 'framer-motion';
+import {
+  AVATAR_FRAMES, CARD_SKINS, PREMIUM_PLANS, TABLE_SKIN_INFO, TABLE_SKINS, TITLES,
+  type AvatarFrame, type CardSkin, type PremiumPlanId, type SettingsPatch, type TableSkin, type TitleId,
+} from '@card-arena/shared-types';
+import { PlayingCard } from '@card-arena/ui';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Avatar } from '../components/Avatar';
+import { Coins, PremiumBurst, TitleLabel } from '../components/Economy';
+import { Button, Glass, PageHeader, Segmented, cx } from '../components/ui';
+import { api, errorText } from '../lib/api';
+import { itemInfo, itemStatus, premiumOf, type ItemKind } from '../lib/cosmetics';
+import { haptic } from '../lib/telegram';
+import { sfx } from '../lib/sound';
+import { useMe, useSession } from '../state/session';
+import { fmtDate, tr } from '../i18n';
+
+type Tab = 'card_back' | 'table' | 'avatar_frame' | 'title';
+
+const PERKS = [
+  'Премиум-рубашки, столы, рамки и титулы',
+  'Золотое имя и анимация входа в лобби',
+  'Премиум-реакции за столом',
+  'Ежедневный бонус ×2',
+  '+50% CardCoin за онлайн-партии',
+];
+
+export function ShopPage() {
+  const me = useMe();
+  const { refresh, updateSettings, setWallet } = useSession();
+  const [tab, setTab] = useState<Tab>('card_back');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [burst, setBurst] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
+  const premium = premiumOf(me);
+  const endBurst = useCallback(() => setBurst(false), []);
+  useEffect(() => {
+    api.shop().then(setWallet).catch((e) => setError(errorText(e)));
+    refresh().catch(() => undefined);
+  }, [setWallet, refresh]);
+
+  const ids: string[] =
+    tab === 'card_back'
+      ? CARD_SKINS.filter((id) => { const i = itemInfo('card_back', id); return i?.price || i?.premium; })
+      : tab === 'table'
+        ? TABLE_SKINS.filter((id) => { const i = itemInfo('table', id); return i?.price || i?.premium; })
+        : tab === 'avatar_frame'
+          ? AVATAR_FRAMES.filter((id) => id !== 'none')
+          : TITLES.filter((id) => id !== 'none');
+
+  const current = (kind: ItemKind) =>
+    kind === 'card_back' ? me.settings.cardSkin : kind === 'table' ? me.settings.tableSkin : kind === 'avatar_frame' ? me.settings.avatarFrame : me.settings.title;
+
+  const run = async (key: string, fn: () => Promise<void>) => {
+    setBusy(key);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      haptic.notify('error');
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+      setConfirm(null);
+    }
+  };
+
+  const buy = (id: string) =>
+    run(id, async () => {
+      const shop = await api.buyItem(id);
+      setWallet(shop);
+      await refresh();
+      haptic.notify('success');
+      sfx.success();
+    });
+
+  const equip = (kind: ItemKind, id: string) =>
+    run(id, async () => {
+      const patch: SettingsPatch =
+        kind === 'card_back' ? { cardSkin: id as CardSkin } : kind === 'table' ? { tableSkin: id as TableSkin } : kind === 'avatar_frame' ? { avatarFrame: id as AvatarFrame } : { title: id as TitleId };
+      await updateSettings(patch);
+      sfx.card();
+    });
+
+  const buyPremium = (plan: PremiumPlanId) =>
+    run(`plan:${plan}`, async () => {
+      const shop = await api.buyPremium(plan);
+      setWallet(shop);
+      await refresh();
+      haptic.notify('success');
+      sfx.success();
+      setBurst(true);
+    });
+
+  const ask = (key: string, action: () => void) => {
+    if (confirm === key) action();
+    else {
+      haptic.tap();
+      setConfirm(key);
+    }
+  };
+
+  return (
+    <div ref={top}>
+      <PageHeader title={tr('Магазин')} subtitle={tr('Оформление за CardCoin')} right={<Glass className="rounded-full px-3 py-1.5"><Coins value={me.user.coins} size="lg" /></Glass>} />
+      {error && <p role="alert" className="mb-3 rounded-2xl bg-danger/15 px-4 py-2.5 text-sm font-semibold text-danger">{error}</p>}
+
+      <motion.div className="ca-premium-card relative overflow-hidden rounded-3xl p-5" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+        <div className="ca-back-shine pointer-events-none absolute inset-0 opacity-40" />
+        <div className="relative flex items-center gap-3">
+          <motion.span
+            className="grid size-12 place-items-center rounded-2xl bg-[#f5c542]/15 text-3xl ring-1 ring-[#f5c542]/40"
+            animate={{ rotate: [0, -8, 8, 0], y: [0, -3, 0] }}
+            transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            👑
+          </motion.span>
+          <div className="min-w-0 flex-1">
+            <p className="ca-premium-name text-2xl font-black">{tr('Премиум')}</p>
+            <p className="text-xs font-semibold text-[#fff7e0]/75">
+              {premium ? tr('Активен до {0}', { 0: fmtDate(me.user.premiumUntil!, { day: true, time: true }) }) : tr('Только за CardCoin — без реальных денег')}
+            </p>
+          </div>
+        </div>
+        <ul className="relative mt-4 space-y-1.5 text-sm">
+          {PERKS.map((p) => (
+            <li key={p} className="flex items-center gap-2"><Sparkles className="size-4 flex-none text-[#f5c542]" /> {tr(p)}</li>
+          ))}
+        </ul>
+        <div className="relative mt-4 grid grid-cols-2 gap-2">
+          {PREMIUM_PLANS.map((p) => {
+            const key = `plan:${p.id}`;
+            const short = me.user.coins < p.price;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                disabled={busy !== null || short}
+                onClick={() => ask(key, () => void buyPremium(p.id))}
+                className={cx(
+                  'flex flex-col items-center rounded-2xl px-3 py-2.5 font-bold transition-transform active:scale-95 disabled:opacity-45',
+                  confirm === key ? 'bg-[#fff7cc] text-[#3b2a03]' : 'bg-gradient-to-b from-[#f9dc7c] to-[#c8931d] text-[#2a1d05]',
+                )}
+              >
+                <span className="text-sm">{confirm === key ? tr('Подтвердить?') : premium ? tr('+{0} дней', { 0: p.days }) : tr('{0} дней', { 0: p.days })}</span>
+                <Coins value={p.price} size="sm" className="text-xs" />
+              </button>
+            );
+          })}
+        </div>
+        {me.user.coins < PREMIUM_PLANS[0].price && (
+          <p className="relative mt-2 text-center text-[11px] text-[#fff7e0]/70">{tr('Копите CardCoin: ежедневный бонус, друзья, онлайн-партии и достижения')}</p>
+        )}
+      </motion.div>
+
+      <div className="mt-5">
+        <Segmented
+          size="sm"
+          value={tab}
+          onChange={(t) => { setTab(t); setConfirm(null); }}
+          options={[
+            { value: 'card_back', label: tr('Рубашки') },
+            { value: 'table', label: tr('Столы') },
+            { value: 'avatar_frame', label: tr('Рамки') },
+            { value: 'title', label: tr('Титулы') },
+          ]}
+        />
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {ids.map((id) => {
+          const info = itemInfo(tab, id)!;
+          const status = itemStatus(me, tab, id);
+          const worn = current(tab) === id;
+          const key = `buy:${id}`;
+          return (
+            <Glass key={id} className={cx('relative flex flex-col items-center px-3 pt-4 pb-3', worn && 'outline-2 outline-solid outline-accent')}>
+              {info.premium && <span className="absolute top-2 left-2 text-sm" title={tr('Премиум')}>👑</span>}
+              <div className="grid h-[86px] place-items-center">
+                {tab === 'card_back' && <PlayingCard faceDown skin={id as CardSkin} width={56} />}
+                {tab === 'table' && (
+                  <span className="grid h-[70px] w-[120px] place-items-center rounded-2xl ring-1 ring-white/15" style={{ background: `radial-gradient(110% 90% at 50% 0%, ${TABLE_SKIN_INFO[id as TableSkin].color}, #07070a 120%)` }}>
+                    <PlayingCard faceDown skin={me.settings.cardSkin} width={30} />
+                  </span>
+                )}
+                {tab === 'avatar_frame' && <Avatar name={me.user.firstName} src={me.user.photoUrl} size={60} frame={id} />}
+                {tab === 'title' && (
+                  <div className="flex flex-col items-center gap-1.5">
+                    <span className="text-sm font-bold">{me.user.firstName}</span>
+                    <TitleLabel id={id} />
+                  </div>
+                )}
+              </div>
+              <p className="mt-2 text-center text-sm leading-tight font-bold">{tr(info.title)}</p>
+              <div className="mt-2 w-full">
+                {status === 'ok' ? (
+                  worn ? (
+                    <span className="flex h-9 items-center justify-center gap-1 text-xs font-bold text-accent"><Check className="size-4" /> {tr('Надето')}</span>
+                  ) : (
+                    <Button variant="secondary" block className="h-9 text-sm" loading={busy === id} onClick={() => void equip(tab, id)}>{tr('Надеть')}</Button>
+                  )
+                ) : status === 'not_owned' ? (
+                  <Button
+                    block
+                    className="h-9 px-2 text-sm"
+                    loading={busy === id}
+                    disabled={busy !== null || me.user.coins < (info.price ?? 0)}
+                    onClick={() => ask(key, () => void buy(id))}
+                  >
+                    {confirm === key ? tr('Купить?') : <Coins value={info.price ?? 0} size="sm" />}
+                  </Button>
+                ) : status === 'premium_required' ? (
+                  <button type="button" onClick={() => top.current?.scrollIntoView({ behavior: 'smooth' })} className="flex h-9 w-full items-center justify-center gap-1 rounded-2xl bg-[#f5c542]/15 text-xs font-bold text-[#f5c542]">
+                    <Crown className="size-4" /> {tr('С Премиумом')}
+                  </button>
+                ) : (
+                  <span className="flex h-9 items-center justify-center gap-1 text-xs font-bold text-muted"><Lock className="size-3.5" /> {tr('с {0} уровня', { 0: info.minLevel })}</span>
+                )}
+              </div>
+            </Glass>
+          );
+        })}
+      </div>
+
+      <p className="mt-6 px-2 text-center text-xs leading-relaxed text-muted">
+        {tr('CardCoin зарабатывается только в игре. Его нельзя купить за деньги, передать другому игроку или поставить на кон.')}
+      </p>
+
+      <PremiumBurst show={burst} title={tr('Премиум')} subtitle={tr('Добро пожаловать в клуб!')} onDone={endBurst} />
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createRng, kozelBotClaim, ONLINE_GAMES, type OnlineGame } from '@card-arena/game-engines';
 import type { ChatMessage, ClientMsg, GameType, LastAct, PlayerResult, RoomInfo, RoomSeat, ServerMsg } from '@card-arena/shared-types';
-import { checkVoice, cleanChatText, EMOTES } from '@card-arena/shared-types';
+import { checkVoice, cleanChatText, emoteNeedsPremium, EMOTE_GAP_MS, isEmote } from '@card-arena/shared-types';
 import type { Env } from './env';
 import { rpc } from './supabase';
 
@@ -34,6 +34,9 @@ interface Seat {
   rating: number | null;
   auto: boolean;
   timeouts: number;
+  premium?: boolean;
+  frame?: string;
+  title?: string;
 }
 
 interface Stored extends RoomInit {
@@ -86,6 +89,7 @@ const emptySeat = (): Seat => ({ kind: 'empty', userId: null, name: 'Свобо�
 
 export class GameRoom extends DurableObject<Env> {
   private room: Stored | null = null;
+  private lastEmote = new Map<string, number>();
   private budget = new Map<WebSocket, { n: number; at: number }>();
   private chatRate = new Map<string, number[]>();
 
@@ -141,7 +145,7 @@ export class GameRoom extends DurableObject<Env> {
 
   private openSocket(req: Request): Response {
     if (req.headers.get('upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
-    let player: { id: string; name: string; photo: string | null; level: number; rating: number } | null = null;
+    let player: { id: string; name: string; photo: string | null; level: number; rating: number; premium?: boolean; frame?: string; title?: string } | null = null;
     try {
       player = JSON.parse(decodeURIComponent(req.headers.get('x-player') ?? 'null'));
     } catch {
@@ -163,12 +167,12 @@ export class GameRoom extends DurableObject<Env> {
         return new Response(null, { status: 101, webSocket: client });
       }
       seat = free;
-      r.seats[seat] = { kind: 'human', userId: player.id, name: player.name, photoUrl: player.photo, level: player.level, rating: player.rating, auto: false, timeouts: 0 };
+      r.seats[seat] = { kind: 'human', userId: player.id, name: player.name, photoUrl: player.photo, level: player.level, rating: player.rating, auto: false, timeouts: 0, ...looks(player) };
       if (!r.hostId && r.visibility === 'private') r.hostId = player.id;
     } else {
       // Reconnect: refresh the profile and take back control from the autopilot if they come back mid-game.
       const s = r.seats[seat]!;
-      Object.assign(s, { name: player.name, photoUrl: player.photo, level: player.level, timeouts: 0 });
+      Object.assign(s, { name: player.name, photoUrl: player.photo, level: player.level, timeouts: 0, ...looks(player) });
       if (r.status === 'playing') s.auto = false;
     }
     this.send(server, { t: 'chatHistory', messages: r.chat ?? [] });
@@ -311,7 +315,12 @@ export class GameRoom extends DurableObject<Env> {
         return;
       }
       case 'emote': {
-        if (!EMOTES.includes(msg.e as (typeof EMOTES)[number])) return;
+        if (!isEmote(msg.e)) return;
+        // Premium emotes: the flag comes from the signed ticket (checked against the database at join).
+        if (emoteNeedsPremium(msg.e) && !r.seats[seat]?.premium) return fail('premium_required', 'Эта реакция доступна с Премиумом');
+        const now = Date.now();
+        if (now - (this.lastEmote.get(att.userId) ?? 0) < EMOTE_GAP_MS) return;
+        this.lastEmote.set(att.userId, now);
         this.broadcast({ t: 'emote', seat, e: msg.e });
         return;
       }
@@ -594,6 +603,7 @@ export class GameRoom extends DurableObject<Env> {
     const seats: RoomSeat[] = r.seats.map((s, seat) => ({
       seat, kind: s.kind, userId: s.userId, name: s.name, photoUrl: s.photoUrl, level: s.level, rating: s.rating,
       connected: s.kind === 'bot' || (s.userId ? this.connected(s.userId) : false), auto: s.auto,
+      ...(s.kind === 'human' ? { premium: !!s.premium, frame: s.frame ?? 'none', title: s.title ?? 'none' } : {}),
     }));
     return {
       code: r.code, game: r.game, variant: r.variant, rules: r.rules, maxPlayers: r.maxPlayers, turnSeconds: r.turnSeconds,
@@ -704,4 +714,10 @@ export async function createRoom(env: Env, init: Omit<RoomInit, 'code' | 'roomId
     return code;
   }
   throw new Error('could not allocate a room code');
+}
+
+/** Cosmetics from the signed ticket; anything unexpected is dropped. */
+function looks(p: { premium?: unknown; frame?: unknown; title?: unknown }): { premium: boolean; frame: string; title: string } {
+  const id = (v: unknown) => (typeof v === 'string' && /^[a-z0-9-]{1,32}$/.test(v) ? v : 'none');
+  return { premium: p.premium === true, frame: id(p.frame), title: id(p.title) };
 }

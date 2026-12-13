@@ -6,6 +6,9 @@ import { bindBackButton, haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
 import { useMe, useSession } from '../state/session';
 import { Avatar } from './Avatar';
+import { Coins } from './Economy';
+import { premiumOf } from '../lib/cosmetics';
+import { REF_PARAM } from '@card-arena/shared-types';
 import { Logo } from './Logo';
 import { cx } from './ui';
 import { tr } from '../i18n';
@@ -34,6 +37,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!startParam) return;
     const m = /^room_([A-Z0-9]{6})$/.exec(startParam);
     if (m) navigate(`/room/${m[1]}`, { replace: true });
+    // Opened through a friend's invite: Home shows how to get the welcome bonus.
+    if (REF_PARAM.test(startParam)) sessionStorage.setItem('ca:ref-welcome', '1');
     consumeStartParam();
   }, [startParam, consumeStartParam, navigate]);
 
@@ -55,10 +60,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           <NavLink to="/" aria-label={tr('Главная')}>
             <Logo size="sm" />
           </NavLink>
-          <NavLink to="/profile" className="glass flex items-center gap-2 rounded-full py-1 pr-3 pl-1" onClick={() => haptic.tap()}>
-            <Avatar name={me.user.firstName} src={me.user.photoUrl} size={28} />
-            <span className="text-xs font-bold text-accent tabular-nums">{tr('Ур.')} {me.user.level}</span>
-          </NavLink>
+          <div className="flex items-center gap-2">
+            <NavLink to="/shop" className="glass flex h-9 items-center rounded-full px-3 text-sm" onClick={() => haptic.tap()} aria-label={tr('Магазин')}>
+              <Coins value={me.user.coins} />
+            </NavLink>
+            <NavLink to="/profile" className="glass flex items-center gap-2 rounded-full py-1 pr-3 pl-1" onClick={() => haptic.tap()}>
+              <Avatar name={me.user.firstName} src={me.user.photoUrl} size={28} frame={me.settings.avatarFrame} premium={premiumOf(me)} />
+              <span className="text-xs font-bold text-accent tabular-nums">{tr('Ур.')} {me.user.level}</span>
+            </NavLink>
+          </div>
         </div>
       </header>
 

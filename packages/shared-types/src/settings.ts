@@ -4,13 +4,26 @@ export type ThemePref = (typeof THEME_PREFS)[number];
 export const LANGUAGES = ['ru', 'en', 'uk'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
+import { AVATAR_FRAMES, TITLES, type AvatarFrame, type TitleId } from './economy';
+
 export const CARD_SKINS = [
   'classic', 'emerald', 'arctic-blue', 'sunset', 'royal-gold', 'samarkand', 'sakura', 'midnight', 'neon', 'obsidian',
+  'dragon', 'galaxy', 'pharaoh', 'aurora', 'diamond', 'king',
 ] as const;
 export type CardSkin = (typeof CARD_SKINS)[number];
 
-/** Display copy of cosmetic_items.unlock_rule (the DB is authoritative and enforces it). */
-export const CARD_SKIN_INFO: Record<CardSkin, { title: string; minLevel: number }> = {
+/**
+ * How a cosmetic is unlocked. Display copy of cosmetic_items (the DB is authoritative and enforces it):
+ * by level, bought once for CardCoin (`price`), or usable while Premium is active (`premium`).
+ */
+export interface CosmeticInfo {
+  title: string;
+  minLevel: number;
+  price?: number;
+  premium?: boolean;
+}
+
+export const CARD_SKIN_INFO: Record<CardSkin, CosmeticInfo> = {
   classic: { title: 'Классика', minLevel: 1 },
   emerald: { title: 'Изумруд', minLevel: 2 },
   'arctic-blue': { title: 'Арктика', minLevel: 3 },
@@ -21,13 +34,19 @@ export const CARD_SKIN_INFO: Record<CardSkin, { title: string; minLevel: number 
   midnight: { title: 'Полночь', minLevel: 10 },
   neon: { title: 'Неон', minLevel: 12 },
   obsidian: { title: 'Обсидиан', minLevel: 15 },
+  dragon: { title: 'Дракон', minLevel: 1, price: 600 },
+  galaxy: { title: 'Галактика', minLevel: 1, price: 900 },
+  pharaoh: { title: 'Фараон', minLevel: 1, price: 1200 },
+  aurora: { title: 'Северное сияние', minLevel: 1, premium: true },
+  diamond: { title: 'Бриллиант', minLevel: 1, premium: true },
+  king: { title: 'Королевская', minLevel: 1, premium: true },
 };
 
 /** Table cloth under the cards (cosmetic_items of kind 'table'). */
-export const TABLE_SKINS = ['green', 'navy', 'burgundy', 'purple', 'teal', 'walnut', 'onyx'] as const;
+export const TABLE_SKINS = ['green', 'navy', 'burgundy', 'purple', 'teal', 'walnut', 'onyx', 'ruby', 'ocean', 'velvet-gold', 'cosmos'] as const;
 export type TableSkin = (typeof TABLE_SKINS)[number];
 
-export const TABLE_SKIN_INFO: Record<TableSkin, { title: string; minLevel: number; color: string }> = {
+export const TABLE_SKIN_INFO: Record<TableSkin, CosmeticInfo & { color: string }> = {
   green: { title: 'Зелёное сукно', minLevel: 1, color: '#14543d' },
   navy: { title: 'Ночной синий', minLevel: 2, color: '#16306b' },
   burgundy: { title: 'Бордо', minLevel: 4, color: '#5e1424' },
@@ -35,6 +54,10 @@ export const TABLE_SKIN_INFO: Record<TableSkin, { title: string; minLevel: numbe
   teal: { title: 'Лазурь', minLevel: 8, color: '#0d5560' },
   walnut: { title: 'Орех', minLevel: 10, color: '#5a3a1c' },
   onyx: { title: 'Оникс', minLevel: 14, color: '#1b1b20' },
+  ruby: { title: 'Рубин', minLevel: 1, price: 500, color: '#8a0f2e' },
+  ocean: { title: 'Океан', minLevel: 1, price: 800, color: '#0a5a8c' },
+  'velvet-gold': { title: 'Золотой бархат', minLevel: 1, premium: true, color: '#6b4c0c' },
+  cosmos: { title: 'Космос', minLevel: 1, premium: true, color: '#2a1260' },
 };
 
 export interface UserSettings {
@@ -45,6 +68,10 @@ export interface UserSettings {
   notifications: boolean;
   cardSkin: CardSkin;
   tableSkin: TableSkin;
+  /** Avatar frame id, or 'none'. */
+  avatarFrame: AvatarFrame;
+  /** Title (shown under the name), or 'none'. */
+  title: TitleId;
   /** Show cards with 4-colour suits for readability. */
   fourColorSuits: boolean;
 }
@@ -57,6 +84,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   notifications: true,
   cardSkin: 'classic',
   tableSkin: 'green',
+  avatarFrame: 'none',
+  title: 'none',
   fourColorSuits: false,
 };
 
@@ -90,6 +119,14 @@ export function parseSettingsPatch(input: unknown): { ok: true; value: SettingsP
       case 'tableSkin':
         if (!TABLE_SKINS.includes(val as TableSkin)) return { ok: false, error: 'invalid tableSkin' };
         out.tableSkin = val as TableSkin;
+        break;
+      case 'avatarFrame':
+        if (!AVATAR_FRAMES.includes(val as AvatarFrame)) return { ok: false, error: 'invalid avatarFrame' };
+        out.avatarFrame = val as AvatarFrame;
+        break;
+      case 'title':
+        if (!TITLES.includes(val as TitleId)) return { ok: false, error: 'invalid title' };
+        out.title = val as TitleId;
         break;
       default:
         if ((BOOL_KEYS as readonly string[]).includes(key)) {

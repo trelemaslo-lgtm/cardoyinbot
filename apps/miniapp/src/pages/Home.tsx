@@ -1,5 +1,8 @@
 import { motion } from 'framer-motion';
-import { ChevronRight, Gamepad2, Plus, Settings, Swords, Trophy, User, Users, Crown } from 'lucide-react';
+import { ChevronRight, Gamepad2, Gift, Plus, Settings, ShoppingBag, Swords, Trophy, User, Users, Crown, X } from 'lucide-react';
+import { useState } from 'react';
+import { DailyBonus } from '../components/DailyBonus';
+import { REFERRAL_WELCOME } from '@card-arena/shared-types';
 import { leagueForRating } from '@card-arena/shared-types';
 import { Link, useNavigate } from 'react-router';
 import { CardFan } from '../components/CardFan';
@@ -10,6 +13,8 @@ import { useMe } from '../state/session';
 import { tr } from '../i18n';
 
 const TILES = [
+  { to: '/shop', label: tr('Магазин'), hint: tr('Премиум и оформление'), icon: ShoppingBag },
+  { to: '/invite', label: tr('Пригласить'), hint: tr('+300 CC за друга'), icon: Gift },
   { to: '/games', label: tr('Игры'), hint: tr('4 классические игры'), icon: Gamepad2 },
   { to: '/friends', label: tr('Друзья'), hint: tr('Пригласить и играть'), icon: Users },
   { to: '/tournaments', label: tr('Турниры'), hint: tr('Сетки и призы'), icon: Crown },
@@ -33,6 +38,7 @@ export function HomePage() {
   const league = leagueForRating(bestRating);
   const totalWins = me.stats.reduce((a, s) => a + s.wins, 0);
   const totalPlayed = me.stats.reduce((a, s) => a + s.played, 0);
+  const [welcome, setWelcome] = useState(() => sessionStorage.getItem('ca:ref-welcome') === '1');
 
   return (
     <div>
@@ -51,6 +57,20 @@ export function HomePage() {
           </Button>
         </div>
       </Glass>
+
+      {welcome && (
+        <Glass className="mt-4 flex items-start gap-3 p-4 ring-1 ring-accent/40">
+          <Gift className="mt-0.5 size-6 flex-none text-accent" />
+          <p className="flex-1 text-sm leading-snug">
+            <b>{tr('Вас пригласил друг!')}</b> {tr('Сыграйте первую онлайн-партию и получите {0} CC.', { 0: REFERRAL_WELCOME })}
+          </p>
+          <button type="button" aria-label={tr('Закрыть')} onClick={() => { sessionStorage.removeItem('ca:ref-welcome'); setWelcome(false); }} className="text-muted">
+            <X className="size-4" />
+          </button>
+        </Glass>
+      )}
+
+      <DailyBonus />
 
       <Glass className="mt-4 flex items-center gap-4 p-4" whileTap={{ scale: 0.98 }} onClick={() => { haptic.tap(); navigate('/profile'); }} role="button">
         <div className="grid size-12 place-items-center rounded-2xl bg-accent/12 text-accent ring-1 ring-accent/25">

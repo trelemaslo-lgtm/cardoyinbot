@@ -2,8 +2,11 @@ import { Bell, Check, Languages, Lock, Monitor, Moon, Palette, Sun, Vibrate, Vol
 import { CARD_SKIN_INFO, CARD_SKINS, TABLE_SKIN_INFO, TABLE_SKINS, type CardSkin, type SettingsPatch, type TableSkin } from '@card-arena/shared-types';
 import { PlayingCard } from '@card-arena/ui';
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { ShoppingBag } from 'lucide-react';
+import { itemStatus } from '../lib/cosmetics';
 import { Glass, PageHeader, SectionTitle, Segmented, Toggle, cx } from '../components/ui';
-import { ApiRequestError } from '../lib/api';
+import { ApiRequestError, errorText } from '../lib/api';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
 import { useMe, useSession } from '../state/session';
@@ -12,6 +15,12 @@ import { LANGS, getLang, setLang, tr, type Lang } from '../i18n';
 export function SettingsPage() {
   const me = useMe();
   const { updateSettings } = useSession();
+  const navigate = useNavigate();
+  const shopLink = (
+    <button type="button" onClick={() => navigate('/shop')} className="flex items-center gap-1 text-xs font-bold text-accent">
+      <ShoppingBag className="size-3.5" /> {tr('Ещё в магазине')}
+    </button>
+  );
   const s = me.settings;
   const [error, setError] = useState<string | null>(null);
 
@@ -21,7 +30,7 @@ export function SettingsPage() {
       await updateSettings(patch);
       if (patch.sound) sfx.success();
     } catch (e) {
-      setError(e instanceof ApiRequestError && e.message === 'skin_locked' ? tr('Это оформление ещё не открыто') : e instanceof ApiRequestError && e.message === 'unknown_skin' ? tr('Сервер не обновлён: в Supabase нужно выполнить 0005_cosmetics.sql') : tr('Не удалось сохранить настройки'));
+      setError(e instanceof ApiRequestError && e.status === 403 ? errorText(e) : tr('Не удалось сохранить настройки'));
     }
   };
 
@@ -49,11 +58,11 @@ export function SettingsPage() {
       />
       <p className="mt-2 px-1 text-xs text-muted">{tr('«Авто» следует теме Telegram. Тёмная — чёрный с золотом, светлая — белый с синим.')}</p>
 
-      <SectionTitle>{tr('Рубашка карт')}</SectionTitle>
+      <SectionTitle right={shopLink}>{tr('Рубашка карт')}</SectionTitle>
       <div className="grid grid-cols-3 gap-3">
-        {CARD_SKINS.map((skin: CardSkin) => {
+        {CARD_SKINS.filter((k) => (!CARD_SKIN_INFO[k].price && !CARD_SKIN_INFO[k].premium) || itemStatus(me, 'card_back', k) === 'ok').map((skin: CardSkin) => {
           const info = CARD_SKIN_INFO[skin];
-          const locked = me.user.level < info.minLevel;
+          const locked = itemStatus(me, 'card_back', skin) !== 'ok';
           const active = s.cardSkin === skin;
           return (
             <button
@@ -74,11 +83,11 @@ export function SettingsPage() {
         })}
       </div>
 
-      <SectionTitle>{tr('Стол')}</SectionTitle>
+      <SectionTitle right={shopLink}>{tr('Стол')}</SectionTitle>
       <div className="grid grid-cols-3 gap-3">
-        {TABLE_SKINS.map((felt: TableSkin) => {
+        {TABLE_SKINS.filter((k) => (!TABLE_SKIN_INFO[k].price && !TABLE_SKIN_INFO[k].premium) || itemStatus(me, 'table', k) === 'ok').map((felt: TableSkin) => {
           const info = TABLE_SKIN_INFO[felt];
-          const locked = me.user.level < info.minLevel;
+          const locked = itemStatus(me, 'table', felt) !== 'ok';
           const active = (s.tableSkin ?? 'green') === felt;
           return (
             <button

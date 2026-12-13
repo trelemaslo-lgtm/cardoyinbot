@@ -197,12 +197,145 @@ begin
   assert jsonb_array_length(f->'friends') = 0;
 end $$;
 
+-- economy: wallet, daily bonus, referrals, game CC, shop, premium, achievements
+do $$
+declare a uuid := (select id from public.users where telegram_id = 111);
+        b uuid := (select id from public.users where telegram_id = 222);
+        n uuid; w jsonb; c0 bigint; c1 bigint; s jsonb; payload jsonb; ach jsonb;
+begin
+  -- the earlier games already paid CC through the trigger (rated win 20, rated loss 5, unrated win 6)
+  assert (select coins from public.users where id = a) = 26, 'a game coins: ' || (select coins from public.users where id = a);
+  assert (select coins from public.users where id = b) = 7, 'b game coins (rated loss 5 + unrated loss 2)';
+  assert (select count(*) from public.coin_ledger where user_id = a and reason = 'game') = 2;
+
+  -- daily bonus: once per day, streak continues from yesterday, breaks after a gap
+  w := public.claim_daily(a);
+  assert (w->>'reward')::int = 50 and (w->'daily'->>'claimedToday')::boolean and (w->'daily'->>'streak')::int = 1, w::text;
+  begin perform public.claim_daily(a); raise exception 'expected daily_claimed';
+  exception when raise_exception then assert sqlerrm = 'daily_claimed', sqlerrm; end;
+  update public.daily_bonus set last_day = public.econ_today() - 1, streak = 7 where user_id = a;
+  w := public.claim_daily(a);
+  assert (w->>'reward')::int = 50 and (w->'daily'->>'streak')::int = 1, 'after day 7 the week starts again';
+  update public.daily_bonus set last_day = public.econ_today() - 1, streak = 2 where user_id = a;
+  assert (public.claim_daily(a)->>'reward')::int = 70, 'day 3';
+  update public.daily_bonus set last_day = public.econ_today() - 3, streak = 5 where user_id = a;
+  assert (public.get_wallet(a)->'daily'->>'streak')::int = 0, 'gap breaks the streak';
+  assert (public.claim_daily(a)->>'reward')::int = 50, 'restart at day 1';
+  assert (select total_days from public.daily_bonus where user_id = a) = 4;
+
+  -- add_coins: never below zero, idempotent by ref
+  c0 := (select coins from public.users where id = a);
+  begin perform public.add_coins(a, -1000000, 'shop', 'x'); raise exception 'expected not_enough_coins';
+  exception when raise_exception then assert sqlerrm = 'not_enough_coins', sqlerrm; end;
+  perform public.add_coins(a, 10, 'admin', 'once');
+  assert public.add_coins(a, 10, 'admin', 'once') is null, 'second call ignored';
+  assert (select coins from public.users where id = a) = c0 + 10;
+
+  -- referrals: only a fresh account, never self, never twice; reward after the first finished game
+  assert not public.apply_referral(a, (select ref_code from public.users where id = a)), 'self';
+  assert not public.apply_referral(a, (select ref_code from public.users where id = b)), 'a already played';
+  perform public.upsert_telegram_user(444, 'Newbie', null, null, null, 'uz', false);
+  n := (select id from public.users where telegram_id = 444);
+  assert not public.apply_referral(n, 'nope'), 'unknown code';
+  assert public.apply_referral(n, upper((select ref_code from public.users where id = a))), 'fresh account';
+  assert not public.apply_referral(n, (select ref_code from public.users where id = b)), 'only once';
+  assert (select referred_by from public.users where id = n) = a;
+  assert (public.get_wallet(a)->'referral'->>'invited')::int = 1;
+  c0 := (select coins from public.users where id = a);
+  payload := jsonb_build_object('matchKey', 'REF:1', 'gameType', 'durak', 'variant', 'podkidnoy', 'rated', true,
+    'playerCount', 2, 'startedAt', now() - interval '3 minutes', 'finishedAt', now(),
+    'players', jsonb_build_array(jsonb_build_object('userId', n, 'seat', 0, 'result', 'loss', 'place', 2)));
+  perform public.record_game_result(null, payload);
+  assert (select coins from public.users where id = a) = c0 + 300, 'inviter bonus';
+  assert (select coins from public.users where id = n) = 5 + 150, 'game + welcome bonus';
+  perform public.record_game_result(null, payload || jsonb_build_object('matchKey', 'REF:2'));
+  assert (select coins from public.users where id = a) = c0 + 300, 'referral paid once';
+  assert (public.get_wallet(a)->'referral'->>'rewarded')::int = 1;
+
+  -- daily cap on game CC
+  update public.users set premium_until = null where id = n;
+  insert into public.coin_ledger (user_id, delta, reason, ref, balance_after) values (n, 285, 'game', 'fake', 450);
+  update public.users set coins = coins + 285 where id = n;  -- 10 + 285 = 295 earned today
+  c0 := (select coins from public.users where id = n);
+  perform public.record_game_result(null, payload || jsonb_build_object('matchKey', 'REF:3', 'players',
+    jsonb_build_array(jsonb_build_object('userId', n, 'seat', 0, 'result', 'win', 'place', 1))));
+  assert (select coins from public.users where id = n) = c0 + 5, 'capped at 300 per day';
+
+  -- shop: price, ownership, no double purchase; locked items cannot be used
+  update public.users set coins = 1000 where id = b;
+  begin perform public.update_user_settings(b, '{"cardSkin":"dragon"}'); raise exception 'expected not_owned';
+  exception when raise_exception then assert sqlerrm = 'not_owned', sqlerrm; end;
+  s := public.buy_item(b, 'dragon');
+  assert (s->>'coins')::int = 400, s->>'coins';
+  assert public.update_user_settings(b, '{"cardSkin":"dragon"}')->'settings'->>'cardSkin' = 'dragon';
+  begin perform public.buy_item(b, 'dragon'); raise exception 'expected already_owned';
+  exception when raise_exception then assert sqlerrm = 'already_owned', sqlerrm; end;
+  begin perform public.buy_item(b, 'pharaoh'); raise exception 'expected not_enough_coins';
+  exception when raise_exception then assert sqlerrm = 'not_enough_coins', sqlerrm; end;
+  assert not exists (select 1 from public.user_cosmetics where user_id = b and item_id = 'pharaoh'), 'rolled back';
+  begin perform public.buy_item(b, 'aurora'); raise exception 'expected not_for_sale';
+  exception when raise_exception then assert sqlerrm = 'not_for_sale', sqlerrm; end;
+  begin perform public.buy_item(b, 'classic'); raise exception 'expected not_for_sale';
+  exception when raise_exception then assert sqlerrm = 'not_for_sale', sqlerrm; end;
+
+  -- premium: bought with CC, unlocks premium items while active, frame visible to others only while active
+  begin perform public.update_user_settings(b, '{"avatarFrame":"frame-gold"}'); raise exception 'expected premium_required';
+  exception when raise_exception then assert sqlerrm = 'premium_required', sqlerrm; end;
+  begin perform public.buy_premium(b, 'month'); raise exception 'expected not_enough_coins';
+  exception when raise_exception then assert sqlerrm = 'not_enough_coins', sqlerrm; end;
+  begin perform public.buy_premium(b, 'year'); raise exception 'expected unknown_plan';
+  exception when raise_exception then assert sqlerrm = 'unknown_plan', sqlerrm; end;
+  update public.users set coins = 2000 where id = b;
+  s := public.buy_premium(b, 'week');
+  assert (s->>'coins')::int = 1100 and s->>'premiumUntil' is not null;
+  s := public.buy_premium(b, 'week');
+  assert (select premium_until from public.users where id = b) > now() + interval '13 days', 'extends';
+  w := public.update_user_settings(b, '{"avatarFrame":"frame-gold","title":"title-king","tableSkin":"cosmos"}');
+  assert w->'settings'->>'avatarFrame' = 'frame-gold';
+  assert w->'user'->>'premiumUntil' is not null;
+  assert public.get_player_card(b, 'durak')->>'frame' = 'frame-gold';
+  assert (public.get_player_card(b, 'durak')->>'premium')::boolean;
+  assert (public.claim_daily(b)->>'reward')::int = 100, 'premium doubles the daily bonus';
+  update public.users set premium_until = now() - interval '1 minute' where id = b;
+  assert public.get_player_card(b, 'durak')->>'frame' = 'none', 'expired premium hides the frame';
+  assert public.get_player_card(b, 'durak')->>'title' = 'none';
+  assert public.get_me(b)->'user'->'premiumUntil' = 'null'::jsonb;
+  assert public.update_user_settings(b, '{"avatarFrame":"none"}')->'settings'->>'avatarFrame' = 'none';
+  begin perform public.update_user_settings(b, '{"title":"title-master"}'); raise exception 'expected skin_locked';
+  exception when raise_exception then assert sqlerrm = 'skin_locked', sqlerrm; end;
+
+  -- achievements: tiers from server data, claimed once, rewards per tier
+  ach := public.get_achievements(a);
+  assert jsonb_array_length(ach) = 11;
+  assert (select (x->>'reached')::int from jsonb_array_elements(ach) x where x->>'id' = 'wins_total') = 1;
+  assert (select (x->>'reached')::int from jsonb_array_elements(ach) x where x->>'id' = 'daily') = 1, 'daily 4 days -> bronze';
+  c0 := (select coins from public.users where id = a);
+  w := public.claim_achievement(a, 'wins_total');
+  assert (w->>'reward')::int = 50;
+  assert (select coins from public.users where id = a) = c0 + 50;
+  begin perform public.claim_achievement(a, 'wins_total'); raise exception 'expected nothing_to_claim';
+  exception when raise_exception then assert sqlerrm = 'nothing_to_claim', sqlerrm; end;
+  update public.users set xp = 30000 where id = a;   -- level 25 -> tiers 1..4 of 'level'
+  c1 := (select coins from public.users where id = a);
+  assert (public.claim_achievement(a, 'level')->>'reward')::int = 50 + 100 + 200 + 400;
+  assert (select coins from public.users where id = a) = c1 + 750;
+  assert public.update_user_settings(a, '{"title":"title-veteran"}')->'settings'->>'title' = 'title-veteran';
+  update public.users set xp = 650 where id = a;
+  assert (select sum(delta) from public.coin_ledger where user_id = a) = (select coins from public.users where id = a), 'ledger matches balance';
+
+  assert not has_function_privilege('anon', 'public.add_coins(uuid, integer, text, text)', 'execute');
+  assert not has_function_privilege('authenticated', 'public.buy_premium(uuid, text)', 'execute');
+  assert has_function_privilege('service_role', 'public.claim_daily(uuid)', 'execute');
+end $$;
+
 -- RLS as authenticated user 111
 select set_config('request.jwt.claims', json_build_object('sub', (select id from public.users where telegram_id = 111), 'role', 'authenticated')::text, false);
 set role authenticated;
 do $$ begin
   assert (select count(*) from public.user_settings) = 1, 'sees only own settings';
-  assert (select count(*) from public.users) = 2, 'sees public profiles';
+  assert (select count(*) from public.users) = 3, 'sees public profiles';
+  begin perform count(*) from public.coin_ledger; raise exception 'expected denied';
+  exception when insufficient_privilege then null; end;
   assert (select count(*) from public.game_history_players) = 4, 'own games visible, no recursion';
   begin update public.users set xp = 999999; raise exception 'expected denied';
   exception when insufficient_privilege then null; end;
@@ -219,7 +352,7 @@ end $$;
 reset role;
 
 set role service_role;
-do $$ begin assert (select count(*) from public.user_settings) = 2, 'service role bypasses RLS'; end $$;
+do $$ begin assert (select count(*) from public.user_settings) = 3, 'service role bypasses RLS'; end $$;
 reset role;
 \echo ALL DATABASE ASSERTIONS PASSED
 SQL
@@ -227,3 +360,5 @@ SQL
 # migrations must be re-runnable for the seed file
 "${PSQL[@]}" -f database/migrations/0003_seed_catalog.sql
 echo "→ seed is idempotent"
+"${PSQL[@]}" -f database/migrations/0006_economy.sql
+echo "→ 0006 is re-runnable"

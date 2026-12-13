@@ -28,6 +28,14 @@ const ALLOWED: Record<string, string[]> = {
   friend_remove: ['p_user_id', 'p_other'],
   friend_telegram_id: ['p_user_id', 'p_friend'],
   get_player_card: ['p_user_id', 'p_game'],
+  get_wallet: ['p_user_id'],
+  claim_daily: ['p_user_id'],
+  apply_referral: ['p_user_id', 'p_code'],
+  get_shop: ['p_user_id'],
+  buy_item: ['p_user_id', 'p_item'],
+  buy_premium: ['p_user_id', 'p_plan'],
+  get_achievements: ['p_user_id'],
+  claim_achievement: ['p_user_id', 'p_track'],
 };
 
 const key = process.env.DEV_SERVICE_KEY ?? 'dev-service-key';

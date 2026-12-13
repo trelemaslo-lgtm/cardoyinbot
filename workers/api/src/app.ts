@@ -11,6 +11,12 @@ import {
   type RoomInfo,
   type ApiError,
   type AuthResponse,
+  type ClaimAchievementResponse,
+  type AchievementTrack,
+  type ShopResponse,
+  type WalletResponse,
+  PREMIUM_PLANS,
+  REF_PARAM,
   type GameType,
   type LeaderboardResponse,
   type MeResponse,
@@ -91,14 +97,17 @@ export function createApp() {
     if (err instanceof SyntaxError) return fail(c, 400, 'bad_request', 'invalid JSON');
     if (err instanceof DbError && err.code === 'P0001') {
       // Business-rule violations raised by SQL functions (e.g. skin_locked).
-      const reason = /skin_locked|unknown_skin|user_not_found|cannot_add_self|mission_not_claimable|code_taken/.exec(err.message)?.[0] ?? 'rule violation';
+      const reason =
+        /skin_locked|unknown_skin|user_not_found|cannot_add_self|mission_not_claimable|code_taken|not_owned|premium_required|not_enough_coins|already_owned|not_for_sale|unknown_plan|daily_claimed|nothing_to_claim/.exec(err.message)?.[0] ??
+        'rule violation';
       if (reason === 'user_not_found') return fail(c, 404, 'not_found', reason);
       return fail(c, 403, 'forbidden', reason);
     }
     if (err instanceof DbError && (err.code === 'PGRST202' || err.code === '42883' || err.code === '42P01')) {
       // A function/table the code expects does not exist: the database migration was not applied.
       console.error('db schema missing', err.code, err.message);
-      return fail(c, 503, 'internal', 'database migration missing: run database/migrations/0004_online.sql');
+      const file = /wallet|daily|shop|buy_|achievement|referral|coins|premium|cosmetic_status/.test(err.message) ? '0006_economy.sql' : '0004_online.sql';
+      return fail(c, 503, 'internal', `database migration missing: run database/migrations/${file}`);
     }
     if (err instanceof DbError) {
       console.error('db error', err.status, err.code, err.message);
@@ -155,6 +164,9 @@ export function createApp() {
       Number(c.env.SESSION_TTL_S) || 43_200,
     );
     const startParam = verified.startParam && /^[A-Za-z0-9_-]{1,64}$/.test(verified.startParam) ? verified.startParam : null;
+    // Referral link (startapp=ref_<code>): the database accepts it only for a brand-new account, once.
+    const ref = startParam ? REF_PARAM.exec(startParam) : null;
+    if (ref) await rpc<boolean>(c.env, 'apply_referral', { p_user_id: me.user.id, p_code: ref[1] }).catch((e) => console.error('referral', e));
     return c.json<AuthResponse>({ ...stripInternal(me), token, expiresAt, startParam });
   });
 
@@ -246,12 +258,15 @@ export function createApp() {
     const infoRes = await roomStub(c, code).fetch('https://room/info');
     if (!infoRes.ok) return fail(c, 404, 'not_found', 'room not found');
     const info = (await infoRes.json()) as RoomInfo;
-    const card = await rpc<{ firstName: string; photoUrl: string | null; level: number; rating: number; isBanned: boolean } | null>(
+    const card = await rpc<{ firstName: string; photoUrl: string | null; level: number; rating: number; isBanned: boolean; premium?: boolean; frame?: string; title?: string } | null>(
       c.env, 'get_player_card', { p_user_id: c.get('session').sub, p_game: info.game },
     );
     if (!card || card.isBanned) return fail(c, 403, 'forbidden', 'account suspended');
     const ticket = await issueTicket(
-      { sub: c.get('session').sub, room: code, name: card.firstName.slice(0, 32), photo: card.photoUrl, level: card.level, rating: card.rating },
+      {
+        sub: c.get('session').sub, room: code, name: card.firstName.slice(0, 32), photo: card.photoUrl, level: card.level, rating: card.rating,
+        premium: card.premium === true, frame: card.frame ?? 'none', title: card.title ?? 'none',
+      },
       c.env.SESSION_SECRET,
     );
     const url = new URL(c.req.url);
@@ -276,7 +291,9 @@ export function createApp() {
     if (t.room !== code) return fail(c, 401, 'unauthorized', 'ticket for another room');
     const fwd = new Request('https://room/ws', c.req.raw);
     // Header values must be ASCII: names are often Cyrillic, so the JSON is percent-encoded.
-    fwd.headers.set('x-player', encodeURIComponent(JSON.stringify({ id: t.sub, name: t.name, photo: t.photo, level: t.level, rating: t.rating })));
+    fwd.headers.set('x-player', encodeURIComponent(JSON.stringify({
+      id: t.sub, name: t.name, photo: t.photo, level: t.level, rating: t.rating, premium: t.premium, frame: t.frame, title: t.title,
+    })));
     return roomStub(c, code).fetch(fwd);
   });
 
@@ -337,6 +354,29 @@ export function createApp() {
     const id = c.req.param('id');
     if (!/^[a-z0-9_]{2,48}$/.test(id)) return fail(c, 400, 'bad_request', 'invalid mission');
     return c.json(await rpc<ProgressResponse>(c.env, 'claim_mission', { p_user_id: c.get('session').sub, p_mission: id }));
+  });
+
+  // ------------------------------------------------------------------ CardCoin, shop, premium, achievements
+  // Every amount is decided by the database; the client only says what it wants to claim or buy.
+  app.get('/v1/me/wallet', async (c) => c.json(await rpc<WalletResponse>(c.env, 'get_wallet', { p_user_id: c.get('session').sub })));
+  app.post('/v1/me/daily', async (c) => c.json(await rpc<WalletResponse>(c.env, 'claim_daily', { p_user_id: c.get('session').sub })));
+  app.get('/v1/me/achievements', async (c) =>
+    c.json(await rpc<AchievementTrack[]>(c.env, 'get_achievements', { p_user_id: c.get('session').sub })));
+  app.post('/v1/me/achievements/:id/claim', async (c) => {
+    const id = c.req.param('id');
+    if (!/^[a-z0-9_]{2,48}$/.test(id)) return fail(c, 400, 'bad_request', 'invalid achievement');
+    return c.json(await rpc<ClaimAchievementResponse>(c.env, 'claim_achievement', { p_user_id: c.get('session').sub, p_track: id }));
+  });
+  app.get('/v1/shop', async (c) => c.json(await rpc<ShopResponse>(c.env, 'get_shop', { p_user_id: c.get('session').sub })));
+  app.post('/v1/shop/buy', async (c) => {
+    const item = ((await readJson(c, 512)) as { itemId?: unknown }).itemId;
+    if (typeof item !== 'string' || !/^[a-z0-9-]{2,48}$/.test(item)) return fail(c, 400, 'bad_request', 'itemId required');
+    return c.json(await rpc<ShopResponse>(c.env, 'buy_item', { p_user_id: c.get('session').sub, p_item: item }));
+  });
+  app.post('/v1/shop/premium', async (c) => {
+    const plan = ((await readJson(c, 512)) as { plan?: unknown }).plan;
+    if (!PREMIUM_PLANS.some((p) => p.id === plan)) return fail(c, 400, 'bad_request', 'invalid plan');
+    return c.json(await rpc<ShopResponse>(c.env, 'buy_premium', { p_user_id: c.get('session').sub, p_plan: plan }));
   });
 
   app.notFound((c) => fail(c, 404, 'not_found', 'route not found'));

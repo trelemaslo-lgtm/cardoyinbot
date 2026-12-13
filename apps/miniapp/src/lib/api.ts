@@ -1,4 +1,5 @@
 import type {
+  AchievementTrack, ClaimAchievementResponse, PremiumPlanId, ShopResponse, WalletResponse,
   ApiError, AuthResponse, CreateRoomRequest, FriendsResponse, GameType, HistoryEntry, JoinResponse, LeaderboardResponse, MeResponse, ProgressResponse, RoomInfo, SettingsPatch,
 } from '@card-arena/shared-types';
 import { tr } from '../i18n';
@@ -60,14 +61,40 @@ export const api = {
 
   history: () => request<HistoryEntry[]>('/v1/me/history'),
   progress: () => request<ProgressResponse>('/v1/me/progress'),
+  wallet: () => request<WalletResponse>('/v1/me/wallet'),
+  claimDaily: () => request<WalletResponse>('/v1/me/daily', { method: 'POST', body: '{}' }),
+  achievements: () => request<AchievementTrack[]>('/v1/me/achievements'),
+  claimAchievement: (id: string) =>
+    request<ClaimAchievementResponse>(`/v1/me/achievements/${encodeURIComponent(id)}/claim`, { method: 'POST', body: '{}' }),
+  shop: () => request<ShopResponse>('/v1/shop'),
+  buyItem: (itemId: string) => request<ShopResponse>('/v1/shop/buy', { method: 'POST', body: JSON.stringify({ itemId }) }),
+  buyPremium: (plan: PremiumPlanId) => request<ShopResponse>('/v1/shop/premium', { method: 'POST', body: JSON.stringify({ plan }) }),
   claimMission: (id: string) => request<ProgressResponse>(`/v1/me/missions/${encodeURIComponent(id)}/claim`, { method: 'POST', body: '{}' }),
+};
+
+/** Business-rule errors raised by the database, in words for people. */
+const RULE_TEXT: Record<string, string> = {
+  not_enough_coins: 'Не хватает CardCoin',
+  already_owned: 'Уже куплено',
+  not_for_sale: 'Этот предмет не продаётся',
+  premium_required: 'Нужен Премиум',
+  not_owned: 'Сначала купите в магазине',
+  skin_locked: 'Это оформление ещё не открыто',
+  daily_claimed: 'Бонус за сегодня уже получен',
+  nothing_to_claim: 'Награда уже получена',
+  unknown_skin: 'Сервер не обновлён: в Supabase нужно выполнить 0006_economy.sql',
 };
 
 /** A message for people, in place of the API's technical error text. */
 export function errorText(e: unknown, fallback = tr('Что-то пошло не так')): string {
   if (!(e instanceof ApiRequestError)) return fallback;
   if (e.code === 'network') return tr('Нет соединения с сервером');
-  if (/migration missing/.test(e.message)) return tr('Сервер не обновлён: в Supabase нужно выполнить 0004_online.sql');
+  if (/migration missing/.test(e.message)) {
+    const file = /\d{4}_\w+\.sql/.exec(e.message)?.[0] ?? '0006_economy.sql';
+    return tr('Сервер не обновлён: в Supabase нужно выполнить {0}', { 0: file });
+  }
+  const rule = RULE_TEXT[e.message];
+  if (rule) return tr(rule);
   if (/game server not configured/.test(e.message)) return tr('Игровой сервер не настроен: выполните wrangler deploy');
   if (e.status === 401) return tr('Сессия истекла — перезапустите приложение');
   if (e.status === 429) return tr('Слишком много запросов, подождите немного');

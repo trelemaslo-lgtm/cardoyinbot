@@ -9,7 +9,7 @@ import { haptic } from '../lib/telegram';
 import { CARD, key, same, sortHand, SUIT_NAME, SUIT_SYMBOL, uiRank } from './cards';
 import { useDealIn } from './useDealIn';
 import type { Bubble } from './useBotGame';
-import { SeatIcon } from './parts';
+import { SeatDecor, SeatIcon, SeatName } from './parts';
 import { tr } from '../i18n';
 
 /** What the Durak table needs: the local bot game or an online room provide the same shape. */
@@ -56,14 +56,15 @@ function Opponent({ game, seat }: { game: Game; seat: number }) {
       </AnimatePresence>
       <div
         className={cx(
-          'grid size-11 place-items-center rounded-full bg-surface-strong ring-2 transition-all',
+          'relative grid size-11 place-items-center rounded-full bg-surface-strong ring-2 transition-all',
           active ? 'ring-accent shadow-[0_0_18px_var(--ca-glow)] ca-pulse' : seat === view.defender ? 'ring-danger/70' : 'ring-line',
           p.out && 'opacity-50',
         )}
       >
         <SeatIcon name={names[seat]!} className="size-5 text-accent" />
+        <SeatDecor name={names[seat]!} />
       </div>
-      <span className="mt-1 max-w-full truncate text-xs font-bold">{names[seat]}</span>
+      <SeatName name={names[seat]!} />
       <div className="mt-0.5 flex h-5 items-center">
         {p.cards > 0 ? (
           <span className="flex items-center gap-1 text-[11px] font-semibold text-muted tabular-nums">

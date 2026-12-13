@@ -16,6 +16,12 @@ export interface RoomSeat {
   connected: boolean;
   /** The player left or kept timing out: the server plays for them. */
   auto: boolean;
+  /** Premium is active: gold name, premium emotes and the entrance animation. */
+  premium?: boolean;
+  /** Avatar frame id ('none' when there is none). */
+  frame?: string;
+  /** Title id ('none' when there is none). */
+  title?: string;
 }
 
 export interface RoomInfo {
@@ -141,7 +147,6 @@ export function cleanChatText(input: unknown): string | null {
   return Array.from(text).slice(0, CHAT_MAX_LENGTH).join('');
 }
 
-export const EMOTES = ['👍', '😂', '😮', '😡', '🔥', '🤝'] as const;
 
 export interface CreateRoomRequest {
   game: GameType;

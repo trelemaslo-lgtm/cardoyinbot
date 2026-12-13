@@ -1,5 +1,8 @@
-import { Award, Check, Gift, Settings } from 'lucide-react';
-import { GAMES, leagueForRating, type HistoryEntry, type ProgressResponse } from '@card-arena/shared-types';
+import { Check, Gift, Settings, ShoppingBag } from 'lucide-react';
+import { GAMES, leagueForRating, TIERS, type AchievementTrack, type HistoryEntry, type ProgressResponse } from '@card-arena/shared-types';
+import { Coins, TierMedal, TitleLabel } from '../components/Economy';
+import { premiumOf } from '../lib/cosmetics';
+import { errorText } from '../lib/api';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../lib/api';
@@ -26,12 +29,21 @@ export function ProfilePage() {
       <Glass strong className="relative overflow-hidden px-5 pt-7 pb-5 text-center">
         <div className="pointer-events-none absolute -top-20 left-1/2 h-44 w-64 -translate-x-1/2 rounded-full bg-accent/25 blur-3xl" />
         <div className="relative flex flex-col items-center">
-          <Avatar name={me.user.firstName} src={me.user.photoUrl} size={88} ring />
-          <h1 className="mt-4 text-2xl font-extrabold">{[me.user.firstName, me.user.lastName].filter(Boolean).join(' ')}</h1>
+          <Avatar name={me.user.firstName} src={me.user.photoUrl} size={88} ring frame={me.settings.avatarFrame} premium={premiumOf(me)} />
+          <h1 className={cx('mt-4 text-2xl font-extrabold', premiumOf(me) && 'ca-premium-name')}>{[me.user.firstName, me.user.lastName].filter(Boolean).join(' ')}</h1>
+          <TitleLabel id={me.settings.title} className="mt-1" />
           {me.user.username && <p className="text-sm text-muted">@{me.user.username}</p>}
           <div className="mt-3 flex gap-2">
             <Badge>{tr(leagueForRating(rating).title)}</Badge>
             <Badge tone="muted">{tr('С нами с')} {since}</Badge>
+          </div>
+          <div className="mt-3 flex items-center gap-2">
+            <Coins value={me.user.coins} size="lg" />
+            {premiumOf(me) && (
+              <span className="rounded-full bg-[#f5c542]/15 px-2.5 py-0.5 text-[11px] font-extrabold text-[#f5c542] ring-1 ring-[#f5c542]/40">
+                👑 {tr('Премиум до {0}', { 0: fmtDate(me.user.premiumUntil!, { day: true }) })}
+              </span>
+            )}
           </div>
           <div className="mt-5 w-full"><LevelBar xp={me.user.xp} /></div>
         </div>
@@ -72,7 +84,10 @@ export function ProfilePage() {
       <Progress />
       <History />
 
-      <Button className="mt-5" variant="secondary" block onClick={() => navigate('/settings')} icon={<Settings className="size-5" />}>{tr('Настройки')}</Button>
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        <Button variant="secondary" onClick={() => navigate('/shop')} icon={<ShoppingBag className="size-5" />}>{tr('Магазин')}</Button>
+        <Button variant="secondary" onClick={() => navigate('/settings')} icon={<Settings className="size-5" />}>{tr('Настройки')}</Button>
+      </div>
     </div>
   );
 }
@@ -99,7 +114,6 @@ function Progress() {
       setBusy(null);
     }
   };
-  const unlocked = p.achievements.filter((a) => a.unlockedAt).length;
 
   return (
     <>
@@ -125,22 +139,84 @@ function Progress() {
         ))}
       </Glass>
 
-      <SectionTitle right={<span className="text-xs text-muted tabular-nums">{unlocked} {tr('из')} {p.achievements.length}</span>}>{tr('Достижения')}</SectionTitle>
-      <div className="grid grid-cols-2 gap-2">
-        {p.achievements.map((a) => (
-          <Glass key={a.id} className={cx('p-3', !a.unlockedAt && 'opacity-60')}>
-            <div className="flex items-center gap-2">
-              <span className={cx('grid size-8 place-items-center rounded-xl', a.unlockedAt ? 'bg-accent-gradient text-on-accent' : 'bg-surface-strong text-muted')}>
-                <Award className="size-4" />
-              </span>
-              <p className="min-w-0 flex-1 text-sm leading-tight font-bold">{tr(a.title)}</p>
-            </div>
-            <p className="mt-1.5 text-[11px] leading-snug text-muted">{tr(a.description)}</p>
-            <p className="mt-1 text-[11px] font-bold tabular-nums">
-              {a.unlockedAt ? <span className="text-accent">{tr('получено · +')}{a.xpReward} XP</span> : `${Math.min(a.progress, a.goal)}/${a.goal} · +${a.xpReward} XP`}
-            </p>
-          </Glass>
-        ))}
+      <Tracks />
+    </>
+  );
+}
+
+/** Tiered achievements: Bronze → Silver → Gold → Crown → Brilliant → Conqueror → King. */
+function Tracks() {
+  const { setWallet, me } = useSession();
+  const [list, setList] = useState<AchievementTrack[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reward, setReward] = useState<{ id: string; value: number } | null>(null);
+  useEffect(() => {
+    api.achievements().then(setList).catch((e) => setError(errorText(e)));
+  }, []);
+  if (error) return <p className="mt-5 text-sm text-danger">{error}</p>;
+  if (!list) return <Skeleton className="mt-5 h-60" />;
+
+  const claim = async (id: string) => {
+    setBusy(id);
+    try {
+      const r = await api.claimAchievement(id);
+      setList(r.tracks);
+      setReward({ id, value: r.reward });
+      if (me) setWallet({ coins: r.coins, premiumUntil: me.user.premiumUntil });
+      haptic.notify('success');
+      sfx.success();
+    } catch (e) {
+      haptic.notify('error');
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const medals = list.reduce((a, t) => a + t.reached, 0);
+
+  return (
+    <>
+      <SectionTitle right={<span className="text-xs text-muted tabular-nums">{medals} / {list.length * TIERS.length}</span>}>{tr('Достижения')}</SectionTitle>
+      <div className="space-y-2">
+        {list.map((t) => {
+          const next = t.thresholds[t.reached];
+          const prev = t.reached > 0 ? t.thresholds[t.reached - 1]! : 0;
+          const ratio = next === undefined ? 1 : Math.max(0, Math.min(1, (t.value - prev) / (next - prev)));
+          const unclaimed = t.reached - t.claimed;
+          const pay = TIERS.slice(t.claimed, t.reached).reduce((a, x) => a + x.reward, 0);
+          return (
+            <Glass key={t.id} className="p-3">
+              <div className="flex items-center gap-3">
+                <TierMedal tier={Math.max(1, t.reached)} size={36} dim={t.reached === 0} />
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-baseline justify-between gap-2">
+                    <span className="truncate font-bold">{tr(t.title)}</span>
+                    <span className="text-[11px] font-bold whitespace-nowrap text-muted">{t.reached > 0 ? tr(TIERS[t.reached - 1]!.title) : tr('нет медали')}</span>
+                  </p>
+                  <p className="text-[11px] text-muted">
+                    {tr(t.description)} · <span className="tabular-nums">{next === undefined ? t.value : `${t.value} / ${next}`}</span>
+                  </p>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-strong">
+                    <div className="h-full rounded-full transition-[width]" style={{ width: `${ratio * 100}%`, background: TIERS[Math.min(6, t.reached)]!.color }} />
+                  </div>
+                </div>
+                {unclaimed > 0 ? (
+                  <Button className="h-9 px-3 text-sm" loading={busy === t.id} onClick={() => void claim(t.id)} icon={<Gift className="size-4" />}>
+                    <Coins value={pay} size="sm" />
+                  </Button>
+                ) : reward?.id === t.id ? (
+                  <span className="text-xs font-extrabold text-accent">+{reward.value}</span>
+                ) : null}
+              </div>
+              <div className="mt-2 flex justify-between px-1">
+                {TIERS.map((x, i) => (
+                  <TierMedal key={x.id} tier={i + 1} size={20} dim={i >= t.reached} />
+                ))}
+              </div>
+            </Glass>
+          );
+        })}
       </div>
     </>
   );
