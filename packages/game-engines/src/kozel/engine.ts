@@ -311,6 +311,8 @@ export function viewFor(s: KozelState, seat: number): KozelView {
   const { hands, seed: _seed, stock, plays, lastRound, ...rest } = s;
   return {
     ...rest,
+    // Card points are counted when the game is over, not shown while it is played.
+    points: s.phase === 'over' ? s.points : [0, 0],
     hand: hands[seat]!.slice(),
     counts: hands.map((h) => h.length),
     stockCount: stock.length,

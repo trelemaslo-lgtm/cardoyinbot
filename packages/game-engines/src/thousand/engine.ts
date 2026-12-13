@@ -391,6 +391,8 @@ export function viewFor(s: ThousandState, seat: number): ThousandView {
   const hand = players[seat]!.hand;
   return {
     ...rest,
+    // Points taken in tricks are counted at the end of the deal, not shown while it is played.
+    taken: s.phase === 'dealOver' || s.phase === 'finished' ? s.taken.slice() : s.taken.map(() => 0),
     hand: hand.slice(),
     players: players.map((p) => ({ cards: p.hand.length, score: p.score, bolts: p.bolts, barrelDeals: p.barrelDeals })),
     prikupCount: prikup.length,

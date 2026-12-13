@@ -146,7 +146,7 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
       name={names[s]!}
       cards={view.active.includes(s) ? view.players[s]!.cards : undefined}
       active={view.turn === s && !finished && view.phase !== 'dealOver'}
-      sub={<span className={view.players[s]!.score >= 880 ? 'text-accent' : 'text-muted'}>{view.players[s]!.score}</span>}
+      sub={undefined}
       tag={!view.active.includes(s) ? tr('сдаёт') : view.phase !== 'bidding' && view.declarer === s ? tr('заказ {0}', { 0: view.bid }) : null}
       tagTone={!view.active.includes(s) ? 'muted' : 'accent'}
       bubble={bubble(s)}
@@ -159,7 +159,7 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
       <TableHeader
         title={tr('Тысяча · {0}', { 0: view.trump ? tr('козырь {0}', { 0: SUIT_SYMBOL[view.trump] }) : tr('без козыря') })}
         exitTo={exitTo}
-        right={<span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums">{tr('Вы:')} {view.players[ME]!.score}</span>}
+        right={null}
       />
       <div className="mt-2 flex justify-around">
         {byPos('top-left')}
@@ -198,8 +198,7 @@ export function ThousandTable({ game, me: ME, names, exitTo, online }: TableProp
 
       {view.phase === 'playing' && (
         <p className="text-center text-[11px] font-bold text-muted tabular-nums">
-          {names[view.declarer]}: {view.taken[view.declarer]} {tr('из')} {view.bid}
-          {opponents.map((o) => ` · ${names[o]}: ${view.taken[o]}`).join('')}
+          {tr('{0} играет заказ {1}', { 0: names[view.declarer], 1: view.bid })}
         </p>
       )}
 

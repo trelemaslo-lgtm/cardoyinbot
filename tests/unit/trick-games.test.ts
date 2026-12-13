@@ -332,3 +332,30 @@ describe('Тысяча', () => {
     }
   });
 });
+
+describe('points stay hidden until the end', () => {
+  it('Козёл: the view shows card points only when the game is over', () => {
+    let s = kozel.newGame({ seed: 5, players: 4 });
+    const rng = createRng(5);
+    let sawPoints = false;
+    while (s.phase !== 'over') {
+      const seat = s.turn;
+      s = kozel.applyAction(s, kozel.chooseBotAction(s, seat, 'normal', rng)!);
+      if (s.phase === 'playing') {
+        if (s.points[0] + s.points[1] > 0) sawPoints = true;
+        expect(kozel.viewFor(s, 0).points).toEqual([0, 0]);
+      }
+    }
+    expect(sawPoints).toBe(true);
+    expect(kozel.viewFor(s, 0).points).toEqual(s.points);
+  });
+  it('Тысяча: points taken in tricks are shown only after the deal', () => {
+    let s = thousand.newGame({ players: 3, seed: 9 });
+    const rng = createRng(9);
+    while (s.phase !== 'dealOver' && s.phase !== 'finished') {
+      s = thousand.applyAction(s, thousand.chooseBotAction(s, s.turn, 'normal', rng)!);
+      if (s.phase === 'playing') expect(thousand.viewFor(s, 0).taken.every((x) => x === 0)).toBe(true);
+    }
+    expect(thousand.viewFor(s, 0).taken).toEqual(s.taken);
+  });
+});

@@ -186,11 +186,7 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
       <TableHeader
         title={tr('Козёл · козырь {0} {1}', { 0: SUIT_SYMBOL[view.trump], 1: SUIT_NAME[view.trump] })}
         exitTo={exitTo}
-        right={
-          <span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums" title={tr('Штрафы: наши и соперников')}>
-            {pen(view.penalties[myTeam])} : {pen(view.penalties[1 - myTeam])}
-          </span>
-        }
+        right={null}
       />
       <div className="mt-1 flex justify-center">{seat(TOP)}</div>
       <div className="flex min-h-0 flex-1 items-center justify-between gap-1">
@@ -227,9 +223,8 @@ export function KozelTable({ game, me: ME, names: NAMES, exitTo, online }: Table
         {RIGHT >= 0 ? seat(RIGHT) : <div className="w-[76px]" />}
       </div>
 
-      <p className="text-center text-[11px] font-bold text-muted tabular-nums">
-        {tr('Очки:')} {us} {view.points[myTeam]} · {duel ? tr('соперник') : tr('они')} {view.points[1 - myTeam]}
-        {view.hiddenTrumpSuit && <span className="text-accent"> {tr('· новый козырь')} {SUIT_SYMBOL[view.hiddenTrumpSuit]}</span>}
+      <p className="min-h-4 text-center text-[11px] font-bold text-accent">
+        {view.hiddenTrumpSuit && <>{tr('Новый козырь')} {SUIT_SYMBOL[view.hiddenTrumpSuit]}</>}
       </p>
       <div className="mt-1 flex flex-col items-center gap-2">
         <StatusLine error={game.error} text={status} />

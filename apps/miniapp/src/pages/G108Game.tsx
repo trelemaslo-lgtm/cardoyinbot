@@ -116,7 +116,7 @@ export function G108Table({ game, me: ME, names, exitTo, online }: TableProps<g1
 
   return (
     <div className="relative mx-auto flex h-dvh max-w-lg flex-col overflow-hidden px-3">
-      <TableHeader title={tr('108 · до {0} очков', { 0: view.rules.target })} exitTo={exitTo} right={<span className="rounded-full bg-surface px-2 py-0.5 text-ink tabular-nums">{tr('Вы:')} {view.players[ME]!.score}</span>} />
+      <TableHeader title={tr('108 · до {0} очков', { 0: view.rules.target })} exitTo={exitTo} />
       <div className="mt-3 flex flex-wrap justify-center gap-x-1 gap-y-3">
         {others.map((s) => (
           <SeatBadge
@@ -124,7 +124,7 @@ export function G108Table({ game, me: ME, names, exitTo, online }: TableProps<g1
             name={names[s]!}
             cards={view.players[s]!.out ? undefined : view.players[s]!.cards}
             active={view.turn === s && view.phase === 'playing'}
-            sub={<span className={view.players[s]!.out ? 'text-danger' : 'text-muted'}>{view.players[s]!.score} {tr('очк.')}</span>}
+            sub={view.players[s]!.out ? <span className="text-danger">{tr('выбыл')}</span> : undefined}
             tag={view.players[s]!.out ? tr('выбыл') : null}
             tagTone="danger"
             bubble={bubbleSeat === s ? eventText(view.lastEvent) : null}

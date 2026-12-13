@@ -564,4 +564,6 @@ export const UZ: Record<string, string> = {
   "Лазурь": "Zangori",
   "Орех": "Yong'oq",
   "Оникс": "Oniks",
+  "Новый козырь": "Yangi kozir",
+  "{0} играет заказ {1}": "{0} {1} buyurtmani o'ynayapti",
 };
