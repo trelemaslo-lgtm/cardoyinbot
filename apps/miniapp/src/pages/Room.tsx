@@ -1,6 +1,6 @@
 import type { durak, g108, kozel, thousand } from '@card-arena/game-engines';
 import { durak as D, g108 as G, kozel as K, thousand as T } from '@card-arena/game-engines';
-import { EMOTES_FREE, EMOTES_PREMIUM, GAMES, type FriendEntry, type PlayerResult, type RoomInfo } from '@card-arena/shared-types';
+import { EMOTES_FREE, EMOTES_PREMIUM, GAMES, SOUND_EMOTE_INFO, SOUND_EMOTES_FREE, SOUND_EMOTES_PREMIUM, TABLE_SKIN_INFO, isSoundEmote, type FriendEntry, type PlayerResult, type RoomInfo, type TableSkin } from '@card-arena/shared-types';
 import { PremiumBurst, TitleLabel } from '../components/Economy';
 import { premiumOf } from '../lib/cosmetics';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -87,6 +87,8 @@ function Room({ code }: { code: string }) {
 
   return (
     <>
+      {/* Premium room design: the host's table cloth for everyone at the table. */}
+      {room.felt && <div className="ca-backdrop" data-felt={room.felt} />}
       {r.conn !== 'open' && (
         <div className="safe-top fixed inset-x-0 top-0 z-[60] flex justify-center pt-1">
           <span className="flex items-center gap-1.5 rounded-full bg-danger px-3 py-1 text-xs font-bold text-white shadow">
@@ -217,6 +219,11 @@ function Lobby({ r, room, you, onLeave }: { r: OnlineRoom; room: RoomInfo; you: 
         </button>
         <Badge tone="muted">{mm ? tr('Быстрая игра') : tr('Комната')}</Badge>
       </div>
+      {room.felt && (
+        <p className="mt-2 text-center text-xs font-bold text-[#f5c542]">
+          👑 {tr('Дизайн комнаты от хозяина: {0}', { 0: tr(TABLE_SKIN_INFO[room.felt as TableSkin]?.title ?? room.felt) })}
+        </p>
+      )}
 
       <Glass strong className="mt-3 p-5 text-center">
         <p className="text-sm font-bold text-muted">
@@ -500,7 +507,7 @@ function Emotes({ r, names }: { r: OnlineRoom; names: string[] }) {
         <AnimatePresence>
           {list.map(([seat, x]) => (
             <motion.span key={`${seat}-${x.id}`} initial={{ opacity: 0, y: -8, scale: 0.8 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }} className="rounded-full bg-surface-strong px-3 py-1 text-sm font-bold shadow ring-1 ring-line">
-              {names[Number(seat)]} <span className="text-lg">{x.e}</span>
+              {names[Number(seat)]} <span className="text-lg">{isSoundEmote(x.e) ? `${SOUND_EMOTE_INFO[x.e].icon} 🔊` : x.e}</span>
             </motion.span>
           ))}
         </AnimatePresence>
@@ -509,15 +516,17 @@ function Emotes({ r, names }: { r: OnlineRoom; names: string[] }) {
         <AnimatePresence>
           {open && (
             <motion.div initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className="glass-strong flex max-h-[52dvh] gap-1 rounded-2xl p-1">
-              {[EMOTES_FREE, EMOTES_PREMIUM].map((set, col) => (
-                <div key={col} className={cx('flex flex-col gap-1 overflow-y-auto', col === 1 && 'rounded-xl bg-[#f5c542]/10 ring-1 ring-[#f5c542]/30')}>
-                  {set.map((e) => {
-                    const locked = col === 1 && !premium;
+              {[EMOTES_FREE, EMOTES_PREMIUM, [...SOUND_EMOTES_FREE, ...SOUND_EMOTES_PREMIUM]].map((set, col) => (
+                <div key={col} className={cx('flex flex-col gap-1 overflow-y-auto', col === 1 && 'rounded-xl bg-[#f5c542]/10 ring-1 ring-[#f5c542]/30', col === 2 && 'rounded-xl bg-accent/10 ring-1 ring-accent/30')}>
+                  {(set as readonly string[]).map((e) => {
+                    const locked = !premium && (col === 1 || (SOUND_EMOTES_PREMIUM as readonly string[]).includes(e));
+                    const label = isSoundEmote(e) ? tr(SOUND_EMOTE_INFO[e].title) : e;
                     return (
                       <button
                         key={e}
                         type="button"
-                        aria-label={locked ? tr('Премиум-реакция {0}', { 0: e }) : e}
+                        aria-label={locked ? tr('Премиум-реакция {0}', { 0: label }) : label}
+                        title={label}
                         className={cx('relative grid size-9 place-items-center rounded-xl text-xl active:scale-90', locked && 'opacity-40 grayscale')}
                         onClick={() => {
                           if (locked) {
@@ -530,7 +539,8 @@ function Emotes({ r, names }: { r: OnlineRoom; names: string[] }) {
                           setOpen(false);
                         }}
                       >
-                        {e}
+                        {isSoundEmote(e) ? SOUND_EMOTE_INFO[e].icon : e}
+                        {isSoundEmote(e) && <span className="absolute -right-0.5 -bottom-0.5 text-[9px]">🔊</span>}
                       </button>
                     );
                   })}
@@ -599,13 +609,18 @@ function Results({ r, room, you, onLeave, sheet }: { r: OnlineRoom; room: RoomIn
     } else haptic.notify(mine.result === 'draw' ? 'warning' : 'error');
   }, [show, mine]);
   const canRematch = room.visibility === 'matchmaking' || room.hostId === me.user.id;
+  // Another player's special victory animation is shown to the whole table (plain confetti is not).
+  const winnerSeat = (results ?? []).find((x) => x.result === 'win' && !x.isBot && x.seat !== mine?.seat);
+  const otherWinRaw = winnerSeat ? room.seats[winnerSeat.seat]?.win : undefined;
+  const otherWin = otherWinRaw && otherWinRaw !== 'win-confetti' && otherWinRaw !== 'none' ? otherWinRaw : undefined;
   const sorted = (results ?? []).slice().sort((a, b) => a.place - b.place || a.seat - b.seat);
   const title = !mine ? tr('Игра окончена') : mine.result === 'win' ? tr('Победа!') : mine.result === 'draw' ? tr('Ничья') : room.game === 'durak' ? tr('Вы — дурак 🃏') : tr('Поражение');
 
   return (
     <ResultModal
       open={show && !!results}
-      celebrate={mine?.result === 'win'}
+      celebrate={mine?.result === 'win' || !!otherWin}
+      effect={mine?.result === 'win' ? undefined : otherWin}
       icon={<Trophy className="size-7" />}
       title={title}
       subtitle={room.rated ? tr('Рейтинговая игра') : tr('Игра без рейтинга')}

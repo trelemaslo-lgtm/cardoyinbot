@@ -36,7 +36,10 @@ const ALLOWED: Record<string, string[]> = {
   buy_premium: ['p_user_id', 'p_plan'],
   get_achievements: ['p_user_id'],
   claim_achievement: ['p_user_id', 'p_track'],
-  credit_star_purchase: ['p_user_id', 'p_telegram_id', 'p_pack', 'p_stars', 'p_charge_id'],
+  credit_star_purchase: ['p_user_id', 'p_telegram_id', 'p_pack', 'p_stars', 'p_charge_id', 'p_promo'],
+  enter_referral_code: ['p_user_id', 'p_code'],
+  get_detailed_stats: ['p_user_id'],
+  get_coin_promo: [],
   refund_star_purchase: ['p_charge_id'],
 };
 

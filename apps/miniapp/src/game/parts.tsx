@@ -7,7 +7,8 @@ import { useNavigate } from 'react-router';
 import { Button, cx, Glass } from '../components/ui';
 import { CARD, key, SUIT_NAME, uiRank } from './cards';
 import { useDealIn } from './useDealIn';
-import { Confetti } from './Confetti';
+import { WinEffect } from './WinEffect';
+import { useMe } from '../state/session';
 import { tr } from '../i18n';
 
 export function TableHeader({ title, exitTo, right }: { title: string; exitTo: string; right?: ReactNode }) {
@@ -217,9 +218,11 @@ export function TrickArea({ trick, pos, fourColor, winner }: { trick: { seat: nu
 }
 
 export function ResultModal({
-  open, title, subtitle, icon, children, primary, secondary, celebrate,
+  open, title, subtitle, icon, children, primary, secondary, celebrate, effect,
 }: {
   open: boolean;
+  /** Victory animation id; defaults to the player's own choice. */
+  effect?: string;
   /** Confetti for a win. */
   celebrate?: boolean;
   title: string;
@@ -229,11 +232,12 @@ export function ResultModal({
   primary: { label: string; onClick: () => void; icon?: ReactNode };
   secondary?: { label: string; onClick: () => void; icon?: ReactNode };
 }) {
+  const mine = useMe().settings.winEffect;
   return (
     <AnimatePresence>
       {open && (
         <motion.div className="fixed inset-0 z-50 grid place-items-center bg-black/55 px-6 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          {celebrate && <Confetti />}
+          {celebrate && <WinEffect kind={effect ?? mine} />}
           <Glass strong className="max-h-[90dvh] w-full max-w-sm overflow-y-auto p-6 text-center" initial={{ scale: 0.85, y: 20 }} animate={{ scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 22 }}>
             <motion.div
               className="mx-auto grid size-14 place-items-center rounded-2xl bg-accent/15 text-accent"

@@ -1,11 +1,16 @@
-import { memo, useId, type CSSProperties, type ReactNode, type SVGProps } from 'react';
+import { createContext, memo, useContext, useId, type CSSProperties, type ReactNode, type SVGProps } from 'react';
 import { RANK_LABEL_RU, suitColor, type Rank, type Suit } from './cards';
 import { EMBLEMS, STARFIELD, SUIT_PATH, type Emblem, type EmblemName } from './art';
 
 export type CardBackSkin =
   | 'classic' | 'emerald' | 'arctic-blue' | 'sunset' | 'royal-gold'
   | 'samarkand' | 'sakura' | 'midnight' | 'neon' | 'obsidian'
-  | 'dragon' | 'galaxy' | 'pharaoh' | 'aurora' | 'diamond' | 'king';
+  | 'dragon' | 'galaxy' | 'pharaoh' | 'aurora' | 'diamond' | 'king' | 'newyear' | 'navruz';
+
+/** Face design of the card fronts (a cosmetic: each player sees their own). */
+export type CardFaceTheme = 'face-classic' | 'face-newyear' | 'face-navruz' | 'face-royal';
+/** The app sets this once from the player's settings; every PlayingCard below picks it up. */
+export const CardFaceContext = createContext<CardFaceTheme>('face-classic');
 
 export interface PlayingCardProps {
   suit?: Suit;
@@ -17,6 +22,8 @@ export interface PlayingCardProps {
   width?: number;
   className?: string;
   style?: CSSProperties;
+  /** Overrides the face design from CardFaceContext (shop previews). */
+  faceTheme?: CardFaceTheme;
 }
 
 /* All art is drawn in a 250×350 box (5:7) and scaled by the SVG viewBox. */
@@ -27,13 +34,14 @@ const CY = H / 2;
 
 type Pattern =
   | 'lattice' | 'grid' | 'dots' | 'scales' | 'stars' | 'waves' | 'checker'
-  | 'girih' | 'petals' | 'meander' | 'argyle' | 'rays' | 'damask';
+  | 'girih' | 'petals' | 'meander' | 'argyle' | 'rays' | 'damask' | 'snow' | 'suzani';
 
 interface Back {
   /** Diagonal base gradient, light corner first. */
   bg: [string, string, string];
   /** Two soft colour clouds over the base (space-like skins). */
   nebula?: [string, string];
+  nebulaOpacity?: number;
   frame: string;
   ink: string;
   ink2?: string;
@@ -66,6 +74,48 @@ const BACKS: Record<CardBackSkin, Back> = {
   aurora: { bg: ['#0f766e', '#3b1a7a', '#070b1c'], nebula: ['#34d399', '#a78bfa'], frame: '#a7f3d0', ink: '#a7f3d0', inkOpacity: 0.4, pattern: 'waves', emblem: 'burst', metal: ['#ffffff', '#a5f3fc', '#2dd4bf'], glow: 'rgba(94,234,212,.65)', shine: true },
   diamond: { bg: ['#106595', '#082f49', '#020617'], frame: '#bae6fd', ink: '#bae6fd', inkOpacity: 0.38, pattern: 'argyle', emblem: 'gem', metal: ['#ffffff', '#bae6fd', '#38bdf8'], glow: 'rgba(125,211,252,.7)', shine: true },
   king: { bg: ['#560c96', '#1e0638', '#080110'], frame: '#fcd34d', ink: '#fcd34d', inkOpacity: 0.4, pattern: 'damask', emblem: 'crown', metal: GOLD, glow: 'rgba(252,211,77,.65)', shine: true },
+  newyear: { bg: ['#1f6b4a', '#0e3b2b', '#051a12'], nebula: ['#b91c1c', '#1d4ed8'], frame: '#f8fafc', ink: '#ffffff', ink2: '#fca5a5', inkOpacity: 0.55, pattern: 'snow', emblem: 'tree', nebulaOpacity: 0.4, metal: ['#fffbe8', '#f5c542', '#b45309'], glow: 'rgba(253,224,71,.55)', shine: true },
+  navruz: { bg: ['#2f9e5b', '#146c43', '#073b22'], nebula: ['#f472b6', '#facc15'], frame: '#fde68a', ink: '#fde68a', ink2: '#f9a8d4', inkOpacity: 0.45, pattern: 'suzani', emblem: 'tulip', nebulaOpacity: 0.4, metal: ['#fff1f6', '#f472b6', '#9d174d'], glow: 'rgba(249,168,212,.55)', shine: true },
+};
+
+interface FaceTheme {
+  paper: [string, string];
+  /** Inner frame line: colour and width; optional second line inside it. */
+  frame: [string, number, number];
+  frame2?: string;
+  /** Small ornament at the top and bottom edge. */
+  ornament?: EmblemName;
+  ornamentFill?: string;
+  court: Record<'J' | 'Q' | 'K', [string, string]>;
+  /** Ornaments around the ace ring. */
+  aceMark: EmblemName;
+  aceRing: string;
+}
+
+const FACES: Record<CardFaceTheme, FaceTheme> = {
+  'face-classic': {
+    paper: ['#fffefa', '#f2ecdd'], frame: ['#b08d4a', 0.22, 1.5],
+    court: { K: ['#fdf4da', '#eed28c'], Q: ['#fdeef3', '#f2bfd0'], J: ['#edf4fd', '#b9d1f0'] },
+    aceMark: 'star4', aceRing: 'gold',
+  },
+  'face-newyear': {
+    paper: ['#fbfdff', '#e4eefb'], frame: ['#b91c1c', 0.75, 2], frame2: '#15803d',
+    ornament: 'snowflake', ornamentFill: '#60a5fa',
+    court: { K: ['#fff0f0', '#f6b4b4'], Q: ['#eefaf0', '#a9dcb2'], J: ['#eef6ff', '#b4d2f4'] },
+    aceMark: 'snowflake', aceRing: '#b91c1c',
+  },
+  'face-navruz': {
+    paper: ['#fffdf3', '#f4ead0'], frame: ['#15803d', 0.75, 2], frame2: '#d4a017',
+    ornament: 'tulip', ornamentFill: '#db2777',
+    court: { K: ['#fbf6dc', '#e9d68a'], Q: ['#fff0f6', '#f7b9d2'], J: ['#eefbf0', '#a7dcb4'] },
+    aceMark: 'tulip', aceRing: '#15803d',
+  },
+  'face-royal': {
+    paper: ['#fffaf0', '#f1e4c4'], frame: ['url(#GOLD)', 1, 4], frame2: '#1a1405',
+    ornament: 'crown', ornamentFill: 'url(#GOLD)',
+    court: { K: ['#fbefc8', '#e2bd5a'], Q: ['#fbefc8', '#e2bd5a'], J: ['#fbefc8', '#e2bd5a'] },
+    aceMark: 'crown', aceRing: 'gold',
+  },
 };
 
 /* ---------- helpers ---------- */
@@ -131,14 +181,16 @@ function Index({ label, suitD, fill, compact }: { label: string; suitD: string; 
   );
 }
 
-function Face({ suit, rank, fourColor, width, id }: { suit: Suit; rank: Rank; fourColor: boolean; width: number; id: string }) {
+function Face({ suit, rank, fourColor, width, id, theme }: { suit: Suit; rank: Rank; fourColor: boolean; width: number; id: string; theme: CardFaceTheme }) {
+  const t = FACES[theme] ?? FACES['face-classic'];
   const base = suitColor(suit, fourColor);
   const ink = `url(#${id}i)`;
   const gold = `url(#${id}g)`;
+  const paint = (c: string) => (c === 'gold' || c === 'url(#GOLD)' ? gold : c);
   const d = SUIT_PATH[suit];
   const label = RANK_LABEL_RU[rank];
   const compact = width < 46;
-  const court = rank === 'J' || rank === 'Q' || rank === 'K' ? COURT[rank] : null;
+  const court = rank === 'J' || rank === 'Q' || rank === 'K' ? { ...COURT[rank], tint: t.court[rank] } : null;
 
   let body: ReactNode = null;
   if (compact) {
@@ -146,10 +198,12 @@ function Face({ suit, rank, fourColor, width, id }: { suit: Suit; rank: Rank; fo
   } else if (rank === 'A') {
     body = (
       <g>
-        <circle cx={CX} cy={CY} r={76} fill="none" stroke={gold} strokeWidth={2} />
+        <circle cx={CX} cy={CY} r={76} fill="none" stroke={paint(t.aceRing)} strokeWidth={2} />
         <circle cx={CX} cy={CY} r={67} fill="none" stroke={base} strokeOpacity={0.3} strokeWidth={3} strokeDasharray="0.5 7" strokeLinecap="round" />
         {[[CX, CY - 76], [CX, CY + 76], [CX - 76, CY], [CX + 76, CY]].map(([x, y], i) => (
-          <Shape key={i} d={EMBLEMS.star4.d} x={x!} y={y!} size={16} fill={gold} />
+          (EMBLEMS[t.aceMark] as Emblem).stroke
+            ? <Shape key={i} d={EMBLEMS[t.aceMark].d} x={x!} y={y!} size={18} fill="none" stroke={t.ornamentFill ?? gold} strokeWidth={9} strokeLinecap="round" />
+            : <Shape key={i} d={EMBLEMS[t.aceMark].d} x={x!} y={y!} size={t.aceMark === 'star4' ? 16 : 20} fill={t.aceMark === 'star4' || t.aceMark === 'crown' ? gold : paint(t.ornamentFill ?? 'gold')} />
         ))}
         <Shape d={d} x={CX} y={CY + 2} size={suit === 'spades' ? 104 : 96} fill={ink} />
       </g>
@@ -197,8 +251,8 @@ function Face({ suit, rank, fourColor, width, id }: { suit: Suit; rank: Rank; fo
     <>
       <defs>
         <linearGradient id={`${id}p`} x1="0" y1="0" x2="0.4" y2="1">
-          <stop offset="0" stopColor="#fffefa" />
-          <stop offset="1" stopColor="#f2ecdd" />
+          <stop offset="0" stopColor={t.paper[0]} />
+          <stop offset="1" stopColor={t.paper[1]} />
         </linearGradient>
         <linearGradient id={`${id}i`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor={shade(base, 0.22)} />
@@ -218,7 +272,14 @@ function Face({ suit, rank, fourColor, width, id }: { suit: Suit; rank: Rank; fo
         )}
       </defs>
       <rect width={W} height={H} fill={`url(#${id}p)`} />
-      <rect x={7} y={7} width={W - 14} height={H - 14} rx={17} fill="none" stroke="#b08d4a" strokeOpacity={0.22} strokeWidth={1.5} />
+      <rect x={7} y={7} width={W - 14} height={H - 14} rx={17} fill="none" stroke={paint(t.frame[0])} strokeOpacity={t.frame[1]} strokeWidth={t.frame[2]} />
+      {t.frame2 && !compact && <rect x={13} y={13} width={W - 26} height={H - 26} rx={12} fill="none" stroke={t.frame2} strokeOpacity={0.55} strokeWidth={1.2} />}
+      {t.ornament && !compact && [24, H - 24].map((y, i) => {
+        const e = EMBLEMS[t.ornament!] as Emblem;
+        return e.stroke
+          ? <Shape key={i} d={e.d} x={CX} y={y} size={20} fill="none" stroke={paint(t.ornamentFill ?? 'gold')} strokeWidth={9} strokeLinecap="round" flip={i === 1} />
+          : <Shape key={i} d={e.d} x={CX} y={y} size={22} fill={paint(t.ornamentFill ?? 'gold')} flip={i === 1} />;
+      })}
       {body}
       <Index label={label} suitD={d} fill={ink} compact={compact} />
       {!compact && (
@@ -290,6 +351,22 @@ function PatternTile({ b, id }: { b: Back; id: string }) {
         <Shape d={SUIT_PATH.diamonds} x={12} y={12} size={9} fill={ink} />
         {[[0, 0], [24, 0], [0, 24], [24, 24]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r={2.2} fill={ink2} />)}
       </>);
+    case 'snow':
+      return tile(34, 34, <>
+        <Shape d={EMBLEMS.snowflake.d} x={9} y={9} size={13} fill="none" stroke={ink} strokeWidth={8} strokeLinecap="round" />
+        <Shape d={EMBLEMS.snowflake.d} x={26} y={26} size={8} fill="none" stroke={ink} strokeWidth={9} strokeLinecap="round" />
+        <circle cx={26} cy={8} r={1.4} fill={ink2} />
+        <circle cx={8} cy={26} r={1.1} fill={ink} />
+      </>);
+    case 'suzani':
+      return tile(36, 36, <>
+        <circle cx={18} cy={18} r={9} fill="none" stroke={ink} strokeWidth={1.4} />
+        <circle cx={18} cy={18} r={4} fill={ink2} />
+        <Shape d={EMBLEMS.flower.d} x={0} y={0} size={12} fill={ink} />
+        <Shape d={EMBLEMS.flower.d} x={36} y={0} size={12} fill={ink} />
+        <Shape d={EMBLEMS.flower.d} x={0} y={36} size={12} fill={ink} />
+        <Shape d={EMBLEMS.flower.d} x={36} y={36} size={12} fill={ink} />
+      </>);
     case 'rays':
       return null;
   }
@@ -330,7 +407,7 @@ function BackArt({ skin, id }: { skin: CardBackSkin; id: string }) {
         )}
         {b.nebula && b.nebula.map((c, i) => (
           <radialGradient key={i} id={`${id}n${i}`}>
-            <stop offset="0" stopColor={c} stopOpacity={0.85} />
+            <stop offset="0" stopColor={c} stopOpacity={b.nebulaOpacity ?? 0.85} />
             <stop offset="1" stopColor={c} stopOpacity={0} />
           </radialGradient>
         ))}
@@ -387,8 +464,9 @@ function BackArt({ skin, id }: { skin: CardBackSkin; id: string }) {
 
 /* ---------- card ---------- */
 
-function PlayingCardInner({ suit = 'spades', rank = 'A', faceDown = false, skin = 'classic', fourColor = false, width = 72, className, style }: PlayingCardProps) {
+function PlayingCardInner({ suit = 'spades', rank = 'A', faceDown = false, skin = 'classic', fourColor = false, width = 72, className, style, faceTheme }: PlayingCardProps) {
   const id = 'c' + useId().replace(/[^a-zA-Z0-9]/g, '');
+  const theme = useContext(CardFaceContext);
   const height = Math.round((width * 7) / 5);
   const radius = Math.max(4, Math.round(width * 0.085));
   const b = faceDown ? BACKS[skin] ?? BACKS.classic : null;
@@ -414,10 +492,11 @@ function PlayingCardInner({ suit = 'spades', rank = 'A', faceDown = false, skin 
       }}
     >
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%" style={{ display: 'block' }} aria-hidden>
-        {faceDown ? <BackArt skin={skin} id={id} /> : <Face suit={suit} rank={rank} fourColor={fourColor} width={width} id={id} />}
+        {faceDown ? <BackArt skin={skin} id={id} /> : <Face suit={suit} rank={rank} fourColor={fourColor} width={width} id={id} theme={faceTheme ?? theme} />}
       </svg>
       {/* Gloss: a soft light from the top-left, like a laminated card. */}
       <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', borderRadius: radius, background: 'linear-gradient(155deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,0) 38%,rgba(0,0,0,0) 70%,rgba(0,0,0,.06) 100%)' }} />
+      {!faceDown && (faceTheme ?? theme) === 'face-royal' && <div className="ca-back-shine" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: 0.5 }} />}
       {b?.shine && (
         <>
           <div className="ca-foil" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />

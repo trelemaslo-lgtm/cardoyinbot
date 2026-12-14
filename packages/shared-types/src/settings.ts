@@ -8,7 +8,7 @@ import { AVATAR_FRAMES, TITLES, type AvatarFrame, type TitleId } from './economy
 
 export const CARD_SKINS = [
   'classic', 'emerald', 'arctic-blue', 'sunset', 'royal-gold', 'samarkand', 'sakura', 'midnight', 'neon', 'obsidian',
-  'dragon', 'galaxy', 'pharaoh', 'aurora', 'diamond', 'king',
+  'dragon', 'galaxy', 'pharaoh', 'aurora', 'diamond', 'king', 'newyear', 'navruz',
 ] as const;
 export type CardSkin = (typeof CARD_SKINS)[number];
 
@@ -21,6 +21,8 @@ export interface CosmeticInfo {
   minLevel: number;
   price?: number;
   premium?: boolean;
+  /** Seasonal: sold only during New Year (1 Dec – 15 Jan) or Navro'z (1 Mar – 5 Apr). */
+  season?: 'newyear' | 'navruz';
 }
 
 export const CARD_SKIN_INFO: Record<CardSkin, CosmeticInfo> = {
@@ -40,10 +42,12 @@ export const CARD_SKIN_INFO: Record<CardSkin, CosmeticInfo> = {
   aurora: { title: 'Северное сияние', minLevel: 1, premium: true },
   diamond: { title: 'Бриллиант', minLevel: 1, premium: true },
   king: { title: 'Королевская', minLevel: 1, premium: true },
+  newyear: { title: 'Новогодняя', minLevel: 1, price: 1000, season: 'newyear' },
+  navruz: { title: 'Навруз', minLevel: 1, price: 1000, season: 'navruz' },
 };
 
 /** Table cloth under the cards (cosmetic_items of kind 'table'). */
-export const TABLE_SKINS = ['green', 'navy', 'burgundy', 'purple', 'teal', 'walnut', 'onyx', 'ruby', 'ocean', 'velvet-gold', 'cosmos'] as const;
+export const TABLE_SKINS = ['green', 'navy', 'burgundy', 'purple', 'teal', 'walnut', 'onyx', 'ruby', 'ocean', 'velvet-gold', 'cosmos', 'winter', 'spring'] as const;
 export type TableSkin = (typeof TABLE_SKINS)[number];
 
 export const TABLE_SKIN_INFO: Record<TableSkin, CosmeticInfo & { color: string }> = {
@@ -58,6 +62,31 @@ export const TABLE_SKIN_INFO: Record<TableSkin, CosmeticInfo & { color: string }
   ocean: { title: 'Океан', minLevel: 1, price: 800, color: '#0a5a8c' },
   'velvet-gold': { title: 'Золотой бархат', minLevel: 1, premium: true, color: '#6b4c0c' },
   cosmos: { title: 'Космос', minLevel: 1, premium: true, color: '#2a1260' },
+  winter: { title: 'Зимняя сказка', minLevel: 1, price: 800, season: 'newyear', color: '#1d4f86' },
+  spring: { title: 'Весенний сад', minLevel: 1, price: 800, season: 'navruz', color: '#2f7a3a' },
+};
+
+/** Card face design (what YOU see on the cards' fronts). */
+export const CARD_FACES = ['face-classic', 'face-newyear', 'face-navruz', 'face-royal'] as const;
+export type CardFace = (typeof CARD_FACES)[number];
+export const CARD_FACE_INFO: Record<CardFace, CosmeticInfo> = {
+  'face-classic': { title: 'Классика', minLevel: 1 },
+  'face-newyear': { title: 'Новогодние', minLevel: 1, price: 1500, season: 'newyear' },
+  'face-navruz': { title: 'Навруз', minLevel: 1, price: 1500, season: 'navruz' },
+  'face-royal': { title: 'Королевские', minLevel: 1, premium: true },
+};
+
+/** Victory animation: plays on your win (and other players see it in online games). */
+export const WIN_EFFECTS = ['win-confetti', 'win-fireworks', 'win-gold', 'win-snow', 'win-tulips', 'win-cards', 'win-crown'] as const;
+export type WinEffect = (typeof WIN_EFFECTS)[number];
+export const WIN_EFFECT_INFO: Record<WinEffect, CosmeticInfo & { icon: string }> = {
+  'win-confetti': { title: 'Конфетти', minLevel: 1, icon: '🎊' },
+  'win-fireworks': { title: 'Салют', minLevel: 1, price: 900, icon: '🎆' },
+  'win-gold': { title: 'Золотой дождь', minLevel: 1, price: 1400, icon: '🪙' },
+  'win-snow': { title: 'Снегопад', minLevel: 1, price: 700, season: 'newyear', icon: '❄️' },
+  'win-tulips': { title: 'Тюльпаны', minLevel: 1, price: 700, season: 'navruz', icon: '🌷' },
+  'win-cards': { title: 'Карточный вихрь', minLevel: 1, premium: true, icon: '🃏' },
+  'win-crown': { title: 'Корона чемпиона', minLevel: 1, premium: true, icon: '👑' },
 };
 
 export interface UserSettings {
@@ -72,6 +101,8 @@ export interface UserSettings {
   avatarFrame: AvatarFrame;
   /** Title (shown under the name), or 'none'. */
   title: TitleId;
+  cardFace: CardFace;
+  winEffect: WinEffect;
   /** Show cards with 4-colour suits for readability. */
   fourColorSuits: boolean;
 }
@@ -86,6 +117,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   tableSkin: 'green',
   avatarFrame: 'none',
   title: 'none',
+  cardFace: 'face-classic',
+  winEffect: 'win-confetti',
   fourColorSuits: false,
 };
 
@@ -127,6 +160,14 @@ export function parseSettingsPatch(input: unknown): { ok: true; value: SettingsP
       case 'title':
         if (!TITLES.includes(val as TitleId)) return { ok: false, error: 'invalid title' };
         out.title = val as TitleId;
+        break;
+      case 'cardFace':
+        if (!CARD_FACES.includes(val as CardFace)) return { ok: false, error: 'invalid cardFace' };
+        out.cardFace = val as CardFace;
+        break;
+      case 'winEffect':
+        if (!WIN_EFFECTS.includes(val as WinEffect)) return { ok: false, error: 'invalid winEffect' };
+        out.winEffect = val as WinEffect;
         break;
       default:
         if ((BOOL_KEYS as readonly string[]).includes(key)) {

@@ -1,10 +1,10 @@
-import { Check, Gift, Settings, ShoppingBag } from 'lucide-react';
+import { BarChart3, Check, Gift, Settings, ShoppingBag } from 'lucide-react';
 import { GAMES, leagueForRating, TIERS, type AchievementTrack, type HistoryEntry, type ProgressResponse } from '@card-arena/shared-types';
 import { Coins, TierMedal, TitleLabel } from '../components/Economy';
 import { premiumOf } from '../lib/cosmetics';
 import { errorText } from '../lib/api';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { api } from '../lib/api';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
@@ -61,6 +61,15 @@ export function ProfilePage() {
           </Glass>
         ))}
       </div>
+
+      <Link to="/stats" onClick={() => haptic.tap()} className="ca-premium-card mt-4 flex items-center gap-3 rounded-3xl px-4 py-3 active:scale-[0.98]">
+        <BarChart3 className="size-6 text-[#f5c542]" />
+        <span className="flex-1">
+          <span className="block font-extrabold">{tr('Подробная статистика')}</span>
+          <span className="block text-xs text-[#fff7e0]/75">{tr('Графики, форма и соперники · Премиум')}</span>
+        </span>
+        <span aria-hidden>👑</span>
+      </Link>
 
       <SectionTitle right={<span className="text-xs text-muted">{tr('Лучшая серия:')} {best}</span>}>{tr('По играм')}</SectionTitle>
       <Glass className="divide-y divide-line overflow-hidden">

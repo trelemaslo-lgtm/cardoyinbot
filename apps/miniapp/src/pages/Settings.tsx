@@ -1,5 +1,5 @@
 import { Bell, Check, Languages, Lock, Monitor, Moon, Palette, Sun, Vibrate, Volume2 } from 'lucide-react';
-import { CARD_SKIN_INFO, CARD_SKINS, TABLE_SKIN_INFO, TABLE_SKINS, type CardSkin, type SettingsPatch, type TableSkin } from '@card-arena/shared-types';
+import { CARD_FACE_INFO, CARD_FACES, CARD_SKIN_INFO, CARD_SKINS, TABLE_SKIN_INFO, TABLE_SKINS, WIN_EFFECT_INFO, WIN_EFFECTS, type CardFace, type CardSkin, type SettingsPatch, type TableSkin, type WinEffect } from '@card-arena/shared-types';
 import { PlayingCard } from '@card-arena/ui';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -108,6 +108,39 @@ export function SettingsPage() {
               <span className="text-[10px] text-muted">{locked ? tr('с {0} уровня', { 0: info.minLevel }) : active ? tr('выбран') : tr('доступен')}</span>
               {active && <Check className="absolute top-2 right-2 size-4 text-accent" />}
               {locked && <Lock className="absolute top-2 right-2 size-4 text-muted" />}
+            </button>
+          );
+        })}
+      </div>
+
+      <SectionTitle right={shopLink}>{tr('Карты')}</SectionTitle>
+      <div className="grid grid-cols-2 gap-3">
+        {CARD_FACES.filter((k) => itemStatus(me, 'card_face', k) === 'ok').map((face: CardFace) => {
+          const active = (s.cardFace ?? 'face-classic') === face;
+          return (
+            <button key={face} type="button" onClick={() => { haptic.tap(); sfx.card(); void save({ cardFace: face }); }}
+              className={cx('glass relative flex flex-col items-center rounded-3xl px-2 pt-3 pb-2', active && 'outline-2 outline-solid outline-accent')} aria-pressed={active}>
+              <span className="flex gap-1">
+                <PlayingCard suit="hearts" rank="Q" width={40} faceTheme={face} fourColor={s.fourColorSuits} />
+                <PlayingCard suit="clubs" rank="A" width={40} faceTheme={face} fourColor={s.fourColorSuits} />
+              </span>
+              <span className="mt-1.5 text-xs font-bold">{tr(CARD_FACE_INFO[face].title)}</span>
+              {active && <Check className="absolute top-2 right-2 size-4 text-accent" />}
+            </button>
+          );
+        })}
+      </div>
+
+      <SectionTitle right={shopLink}>{tr('Анимация победы')}</SectionTitle>
+      <div className="grid grid-cols-3 gap-3">
+        {WIN_EFFECTS.filter((k) => itemStatus(me, 'win_effect', k) === 'ok').map((fx: WinEffect) => {
+          const active = (s.winEffect ?? 'win-confetti') === fx;
+          return (
+            <button key={fx} type="button" onClick={() => { haptic.tap(); void save({ winEffect: fx }); }}
+              className={cx('glass relative flex flex-col items-center rounded-3xl px-2 py-3', active && 'outline-2 outline-solid outline-accent')} aria-pressed={active}>
+              <span className="text-3xl">{WIN_EFFECT_INFO[fx].icon}</span>
+              <span className="mt-1 text-center text-xs leading-tight font-bold">{tr(WIN_EFFECT_INFO[fx].title)}</span>
+              {active && <Check className="absolute top-2 right-2 size-4 text-accent" />}
             </button>
           );
         })}

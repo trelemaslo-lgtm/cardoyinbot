@@ -92,7 +92,27 @@ describe('Stars payments', () => {
     });
     expect(res.status).toBe(200);
     const credit = calls.find((c) => c.url.endsWith('/rpc/credit_star_purchase'));
-    expect(credit?.body).toEqual({ p_user_id: USER, p_telegram_id: 42, p_pack: 'cc1100', p_stars: 100, p_charge_id: 'ch_1' });
+    expect(credit?.body).toEqual({ p_user_id: USER, p_telegram_id: 42, p_pack: 'cc1100', p_stars: 100, p_charge_id: 'ch_1', p_promo: null });
+    expect(JSON.stringify(tg('sendMessage')?.body)).toContain('1100');
+  });
+
+  it('carries a running holiday promo through the invoice and credits what the database says', async () => {
+    expect(parseStarPayload(`cc|cc1100|${USER}|newyear-2027`)?.promo).toBe('newyear-2027');
+    expect(parseStarPayload(`cc|cc1100|${USER}|BAD PROMO`)).toBeNull();
+    const promo = { id: 'newyear-2027', title: 'Новогодняя акция', bonusPct: 30, endsAt: '2027-01-07T19:00:00Z' };
+    dbReply = (fn) => new Response(JSON.stringify(fn === 'get_coin_promo' ? promo : { duplicate: false, credited: 1430, bonus: 330, coins: 1430 }), { status: 200 });
+    const { token } = await issueSession({ sub: USER, tg: 42 }, env.SESSION_SECRET, 600);
+    await app.request('https://api.test/v1/shop/coins', {
+      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ pack: 'cc1100' }),
+    }, env);
+    const inv = tg('createInvoiceLink')?.body;
+    expect(inv).toMatchObject({ payload: `cc|cc1100|${USER}|newyear-2027`, prices: [{ amount: 100 }] });
+    expect(JSON.stringify(inv)).toContain('330');
+    calls = [];
+    await hook({ message: { chat: { id: 42, type: 'private' }, from: { id: 42 },
+      successful_payment: { currency: 'XTR', total_amount: 100, invoice_payload: `cc|cc1100|${USER}|newyear-2027`, telegram_payment_charge_id: 'ch_9' } } });
+    expect(calls.find((c) => c.url.endsWith('/rpc/credit_star_purchase'))?.body).toMatchObject({ p_promo: 'newyear-2027' });
+    expect(JSON.stringify(tg('sendMessage')?.body)).toContain('1430');
   });
 
   it('asks Telegram to retry when the database is down, but not for a rule violation', async () => {

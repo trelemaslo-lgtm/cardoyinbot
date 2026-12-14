@@ -38,7 +38,23 @@ export const TITLE_INFO: Record<TitleId, { title: string; minLevel: number; pric
 /** Quick reactions in a room. The second set needs Premium (checked by the game server). */
 export const EMOTES_FREE = ['👍', '😂', '😮', '😢', '😡', '🤝'] as const;
 export const EMOTES_PREMIUM = ['🔥', '👑', '💎', '😎', '🤯', '🎉', '🃏', '😈'] as const;
-export const EMOTES = [...EMOTES_FREE, ...EMOTES_PREMIUM] as const;
+/**
+ * Sound reactions: everyone at the table hears a short jingle (synthesised in the app, no audio files).
+ * Two are free, the rest come with Premium.
+ */
+export const SOUND_EMOTES_FREE = ['snd:applause', 'snd:laugh'] as const;
+export const SOUND_EMOTES_PREMIUM = ['snd:fanfare', 'snd:drum', 'snd:trombone', 'snd:boom', 'snd:whistle', 'snd:magic'] as const;
+export const SOUND_EMOTE_INFO: Record<(typeof SOUND_EMOTES_FREE)[number] | (typeof SOUND_EMOTES_PREMIUM)[number], { icon: string; title: string }> = {
+  'snd:applause': { icon: '👏', title: 'Аплодисменты' },
+  'snd:laugh': { icon: '🤣', title: 'Смех' },
+  'snd:fanfare': { icon: '🎺', title: 'Фанфары' },
+  'snd:drum': { icon: '🥁', title: 'Ба-дум-тсс' },
+  'snd:trombone': { icon: '🎷', title: 'Грустный тромбон' },
+  'snd:boom': { icon: '💥', title: 'Бум' },
+  'snd:whistle': { icon: '😗', title: 'Свист' },
+  'snd:magic': { icon: '✨', title: 'Магия' },
+};
+export const EMOTES = [...EMOTES_FREE, ...EMOTES_PREMIUM, ...SOUND_EMOTES_FREE, ...SOUND_EMOTES_PREMIUM] as const;
 export type Emote = (typeof EMOTES)[number];
 export const EMOTE_GAP_MS = 1500;
 
@@ -46,7 +62,7 @@ export function isEmote(v: unknown): v is Emote {
   return typeof v === 'string' && (EMOTES as readonly string[]).includes(v);
 }
 export function emoteNeedsPremium(e: Emote): boolean {
-  return (EMOTES_PREMIUM as readonly string[]).includes(e);
+  return (EMOTES_PREMIUM as readonly string[]).includes(e) || (SOUND_EMOTES_PREMIUM as readonly string[]).includes(e);
 }
 
 export const PREMIUM_PLANS = [
@@ -72,6 +88,10 @@ export const TIERS = [
 ] as const;
 export type TierId = (typeof TIERS)[number]['id'];
 
+export function isSoundEmote(e: string): e is keyof typeof SOUND_EMOTE_INFO {
+  return e in SOUND_EMOTE_INFO;
+}
+
 export function isPremiumActive(premiumUntil: string | null | undefined, now = Date.now()): boolean {
   return !!premiumUntil && Date.parse(premiumUntil) > now;
 }
@@ -80,12 +100,31 @@ export type CosmeticStatus = 'ok' | 'unknown' | 'locked' | 'not_owned' | 'premiu
 
 export interface ShopItem {
   id: string;
-  kind: 'card_back' | 'table' | 'avatar_frame' | 'title' | 'card_face';
+  kind: 'card_back' | 'table' | 'avatar_frame' | 'title' | 'card_face' | 'win_effect';
   title: string;
   price: number | null;
   premium: boolean;
   minLevel: number;
   status: CosmeticStatus;
+  /** Seasonal item: sold only while its season runs (owned ones stay forever). */
+  season?: Season | null;
+  seasonActive?: boolean;
+  seasonEnds?: string | null;
+}
+
+export type Season = 'newyear' | 'navruz';
+
+/** Holiday promo: every Stars pack gives `bonusPct` % more CardCoin until `endsAt`. */
+export interface CoinPromo {
+  id: string;
+  title: string;
+  bonusPct: number;
+  endsAt: string;
+}
+
+export function promoBonus(coins: number, promo: CoinPromo | null | undefined): number {
+  const pct = promo && typeof promo.bonusPct === 'number' ? Math.min(100, Math.max(0, promo.bonusPct)) : 0;
+  return Math.floor((coins * pct) / 100);
 }
 
 export interface ShopResponse {
@@ -93,6 +132,15 @@ export interface ShopResponse {
   premiumUntil: string | null;
   plans: { id: PremiumPlanId; days: number; price: number }[];
   items: ShopItem[];
+  promo?: CoinPromo | null;
+}
+
+/** Premium: detailed statistics (server-recorded online games only). */
+export interface DetailedStats {
+  games: { gameType: string; played: number; wins: number; losses: number; draws: number; rating: number; bestStreak: number; currentStreak: number }[];
+  recent: { at: string; gameType: string; result: 'win' | 'loss' | 'draw' | 'abandoned'; rated: boolean; ratingBefore: number | null; ratingAfter: number | null; players: number }[];
+  periods: Record<'week' | 'month' | 'all', { played: number; wins: number }>;
+  opponents: { firstName: string; photoUrl: string | null; games: number; wins: number }[];
 }
 
 export interface WalletResponse {
@@ -161,10 +209,10 @@ export function coinPack(id: unknown) {
   return COIN_PACKS.find((p) => p.id === id) ?? null;
 }
 
-/** Invoice payload: `cc|<pack>|<userId>`. Created by the Worker, checked again when Telegram reports the payment. */
-export function parseStarPayload(payload: unknown): { pack: (typeof COIN_PACKS)[number]; userId: string } | null {
+/** Invoice payload: `cc|<pack>|<userId>[|<promo>]`. Created by the Worker, checked again when Telegram reports the payment. */
+export function parseStarPayload(payload: unknown): { pack: (typeof COIN_PACKS)[number]; userId: string; promo: string | null } | null {
   if (typeof payload !== 'string') return null;
-  const m = /^cc\|([a-z0-9]{2,16})\|([0-9a-f-]{36})$/.exec(payload);
+  const m = /^cc\|([a-z0-9]{2,16})\|([0-9a-f-]{36})(?:\|([a-z0-9-]{2,32}))?$/.exec(payload);
   const pack = m ? coinPack(m[1]) : null;
-  return pack ? { pack, userId: m![2]! } : null;
+  return pack ? { pack, userId: m![2]!, promo: m![3] ?? null } : null;
 }

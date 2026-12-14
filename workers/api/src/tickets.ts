@@ -14,6 +14,10 @@ export interface PlayerTicket {
   premium: boolean;
   frame: string;
   title: string;
+  /** Victory animation. */
+  win: string;
+  /** Premium only: table cloth for rooms this player hosts. */
+  felt: string | null;
 }
 
 const AUD = 'card-arena-ws';
@@ -21,7 +25,7 @@ const key = (secret: string) => new TextEncoder().encode(secret);
 
 export async function issueTicket(t: PlayerTicket, secret: string, ttl = 60): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  return new SignJWT({ room: t.room, name: t.name, photo: t.photo, level: t.level, rating: t.rating, prem: t.premium, frame: t.frame, title: t.title })
+  return new SignJWT({ room: t.room, name: t.name, photo: t.photo, level: t.level, rating: t.rating, prem: t.premium, frame: t.frame, title: t.title, win: t.win, felt: t.felt })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setSubject(t.sub)
     .setIssuer('card-arena')
@@ -44,5 +48,7 @@ export async function verifyTicket(token: string, secret: string): Promise<Playe
     premium: p.prem === true,
     frame: typeof p.frame === 'string' ? p.frame : 'none',
     title: typeof p.title === 'string' ? p.title : 'none',
+    win: typeof p.win === 'string' ? p.win : 'win-confetti',
+    felt: typeof p.felt === 'string' ? p.felt : null,
   };
 }

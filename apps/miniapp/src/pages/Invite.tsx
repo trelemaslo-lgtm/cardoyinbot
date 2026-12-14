@@ -14,6 +14,24 @@ export function InvitePage() {
   const [w, setW] = useState<WalletResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [sending, setSending] = useState(false);
+  const [codeNote, setCodeNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const sendCode = async () => {
+    setSending(true);
+    setCodeNote(null);
+    try {
+      setW(await api.enterReferral(typed.trim()));
+      haptic.notify('success');
+      setCodeNote({ ok: true, text: tr('Готово! Бонус придёт после первой онлайн-партии или завтрашнего ежедневного бонуса.') });
+      setTyped('');
+    } catch (e) {
+      haptic.notify('error');
+      setCodeNote({ ok: false, text: errorText(e) });
+    } finally {
+      setSending(false);
+    }
+  };
   useEffect(() => {
     api.wallet().then(setW).catch((e) => setError(errorText(e)));
   }, []);
@@ -49,6 +67,9 @@ export function InvitePage() {
             {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
           </button>
         </div>
+        <p className="relative mt-3 text-xs text-muted">
+          {tr('Ваш код:')} <b className="font-mono text-sm tracking-widest text-ink select-all">{code}</b>
+        </p>
         <Button className="relative mt-3" block icon={<Send className="size-5" />} onClick={() => shareInvite(param, tr('Сыграем в карты в CARD ARENA? Дурак, Козёл, 108 и Тысяча 🃏'))}>
           {tr('Отправить в Telegram')}
         </Button>
@@ -72,7 +93,7 @@ export function InvitePage() {
         {[
           { icon: Send, text: tr('Отправьте ссылку другу, который ещё не играл в CARD ARENA') },
           { icon: UserPlus, text: tr('Друг открывает игру по вашей ссылке') },
-          { icon: Gift, text: tr('Когда он сыграет первую онлайн-партию, вы получите {0} CC, а он — {1} CC', { 0: REFERRAL_REWARD, 1: REFERRAL_WELCOME }) },
+          { icon: Gift, text: tr('Когда друг сыграет онлайн-партию или зайдёт снова на следующий день, вы получите {0} CC, а он — {1} CC', { 0: REFERRAL_REWARD, 1: REFERRAL_WELCOME }) },
         ].map((s, i) => (
           <div key={i} className="flex items-start gap-3">
             <span className="grid size-8 flex-none place-items-center rounded-xl bg-accent/12 text-accent"><s.icon className="size-4" /></span>
@@ -80,6 +101,26 @@ export function InvitePage() {
           </div>
         ))}
         <p className="text-xs text-muted">{tr('Награда — до 50 друзей. Засчитываются только новые аккаунты.')}</p>
+        <p className="text-xs text-muted">{tr('Друг открыл игру не по ссылке? Пусть введёт ваш код ниже в течение 7 дней.')}</p>
+      </Glass>
+
+      <SectionTitle>{tr('Вас пригласил друг?')}</SectionTitle>
+      <Glass className="p-4">
+        <p className="text-sm text-muted">{tr('Введите код друга — вы оба получите CardCoin.')}</p>
+        <div className="mt-3 flex gap-2">
+          <input
+            value={typed}
+            onChange={(e) => setTyped(e.target.value.replace(/[^0-9a-fA-F]/g, '').slice(0, 10))}
+            placeholder="a1b2c3d4e5"
+            inputMode="text"
+            autoCapitalize="off"
+            autoCorrect="off"
+            aria-label={tr('Код друга')}
+            className="h-11 min-w-0 flex-1 rounded-2xl bg-surface-strong px-4 font-mono tracking-widest ring-1 ring-line outline-none focus:ring-accent"
+          />
+          <Button className="h-11 px-4" loading={sending} disabled={typed.length !== 10} onClick={() => void sendCode()}>{tr('Ввести')}</Button>
+        </div>
+        {codeNote && <p role="status" className={codeNote.ok ? 'mt-2 text-sm font-semibold text-success' : 'mt-2 text-sm font-semibold text-danger'}>{codeNote.text}</p>}
       </Glass>
 
       <SectionTitle right={<Users className="size-4 text-muted" />}>{tr('Ваши друзья')}</SectionTitle>
@@ -96,7 +137,7 @@ export function InvitePage() {
                 <p className="truncate font-bold">{f.firstName}</p>
                 <p className="text-xs text-muted">{fmtDate(f.joinedAt, { day: true })}</p>
               </div>
-              {f.rewarded ? <Coins value={REFERRAL_REWARD} className="text-sm text-accent" /> : <span className="text-xs font-bold text-muted">{tr('ждём первую игру')}</span>}
+              {f.rewarded ? <Coins value={REFERRAL_REWARD} className="text-sm text-accent" /> : <span className="text-right text-[11px] leading-tight font-bold text-muted">{tr('ждём онлайн-игру')}<br />{tr('или 2-й день')}</span>}
             </div>
           ))}
         </Glass>

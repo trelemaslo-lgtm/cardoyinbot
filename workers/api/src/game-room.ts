@@ -37,6 +37,8 @@ interface Seat {
   premium?: boolean;
   frame?: string;
   title?: string;
+  win?: string;
+  felt?: string | null;
 }
 
 interface Stored extends RoomInit {
@@ -145,7 +147,7 @@ export class GameRoom extends DurableObject<Env> {
 
   private openSocket(req: Request): Response {
     if (req.headers.get('upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
-    let player: { id: string; name: string; photo: string | null; level: number; rating: number; premium?: boolean; frame?: string; title?: string } | null = null;
+    let player: { id: string; name: string; photo: string | null; level: number; rating: number; premium?: boolean; frame?: string; title?: string; win?: string; felt?: string | null } | null = null;
     try {
       player = JSON.parse(decodeURIComponent(req.headers.get('x-player') ?? 'null'));
     } catch {
@@ -603,12 +605,14 @@ export class GameRoom extends DurableObject<Env> {
     const seats: RoomSeat[] = r.seats.map((s, seat) => ({
       seat, kind: s.kind, userId: s.userId, name: s.name, photoUrl: s.photoUrl, level: s.level, rating: s.rating,
       connected: s.kind === 'bot' || (s.userId ? this.connected(s.userId) : false), auto: s.auto,
-      ...(s.kind === 'human' ? { premium: !!s.premium, frame: s.frame ?? 'none', title: s.title ?? 'none' } : {}),
+      ...(s.kind === 'human' ? { premium: !!s.premium, frame: s.frame ?? 'none', title: s.title ?? 'none', win: s.win ?? 'win-confetti' } : {}),
     }));
+    const host = r.hostId ? r.seats.find((s) => s.userId === r.hostId) : undefined;
     return {
       code: r.code, game: r.game, variant: r.variant, rules: r.rules, maxPlayers: r.maxPlayers, turnSeconds: r.turnSeconds,
       visibility: r.visibility, hostId: r.hostId, status: r.status, seats, createdAt: r.createdAt,
       rated: r.status === 'lobby' ? seats.every((s) => s.kind !== 'bot') : r.rated, matchNo: r.matchNo,
+      felt: host?.premium && host.felt && host.felt !== 'none' ? host.felt : null,
       swaps: r.status === 'lobby'
         ? this.liveSwaps().map((x) => ({ from: r.seats.findIndex((s) => s.userId === x.from), to: r.seats.findIndex((s) => s.userId === x.to) }))
         : [],
@@ -717,7 +721,12 @@ export async function createRoom(env: Env, init: Omit<RoomInit, 'code' | 'roomId
 }
 
 /** Cosmetics from the signed ticket; anything unexpected is dropped. */
-function looks(p: { premium?: unknown; frame?: unknown; title?: unknown }): { premium: boolean; frame: string; title: string } {
+function looks(p: { premium?: unknown; frame?: unknown; title?: unknown; win?: unknown; felt?: unknown }) {
   const id = (v: unknown) => (typeof v === 'string' && /^[a-z0-9-]{1,32}$/.test(v) ? v : 'none');
-  return { premium: p.premium === true, frame: id(p.frame), title: id(p.title) };
+  const win = id(p.win);
+  return {
+    premium: p.premium === true, frame: id(p.frame), title: id(p.title),
+    win: win === 'none' ? 'win-confetti' : win,
+    felt: p.premium === true && typeof p.felt === 'string' ? id(p.felt) : null,
+  };
 }

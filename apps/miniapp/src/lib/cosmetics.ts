@@ -1,20 +1,22 @@
 import {
-  AVATAR_FRAME_INFO, CARD_SKIN_INFO, isPremiumActive, TABLE_SKIN_INFO, TITLE_INFO,
-  type AvatarFrame, type CardSkin, type CosmeticStatus, type MeResponse, type TableSkin, type TitleId, type UserSettings,
+  AVATAR_FRAME_INFO, CARD_FACE_INFO, CARD_SKIN_INFO, isPremiumActive, TABLE_SKIN_INFO, TITLE_INFO, WIN_EFFECT_INFO,
+  type AvatarFrame, type CardFace, type CardSkin, type CosmeticStatus, type MeResponse, type TableSkin, type TitleId, type UserSettings, type WinEffect,
 } from '@card-arena/shared-types';
 
-export type ItemKind = 'card_back' | 'table' | 'avatar_frame' | 'title';
+export type ItemKind = 'card_back' | 'table' | 'avatar_frame' | 'title' | 'card_face' | 'win_effect';
 
 export interface ItemInfo {
   title: string;
   minLevel: number;
   price?: number;
   premium?: boolean;
+  season?: 'newyear' | 'navruz';
 }
 
 export function itemInfo(kind: ItemKind, id: string): ItemInfo | null {
   const table: Record<string, ItemInfo> =
-    kind === 'card_back' ? CARD_SKIN_INFO : kind === 'table' ? TABLE_SKIN_INFO : kind === 'title' ? TITLE_INFO : (AVATAR_FRAME_INFO as Record<string, Omit<ItemInfo, 'minLevel'> & { minLevel?: number }> as Record<string, ItemInfo>);
+    kind === 'card_back' ? CARD_SKIN_INFO : kind === 'table' ? TABLE_SKIN_INFO : kind === 'title' ? TITLE_INFO :
+    kind === 'card_face' ? CARD_FACE_INFO : kind === 'win_effect' ? WIN_EFFECT_INFO : (AVATAR_FRAME_INFO as Record<string, Omit<ItemInfo, 'minLevel'> & { minLevel?: number }> as Record<string, ItemInfo>);
   const i = table[id];
   return i ? { ...i, minLevel: i.minLevel ?? 1 } : null;
 }
@@ -42,6 +44,8 @@ export function effectiveSettings(me: MeResponse): UserSettings {
     tableSkin: ok('table', s.tableSkin) ? s.tableSkin : ('green' as TableSkin),
     avatarFrame: ok('avatar_frame', s.avatarFrame) ? s.avatarFrame : ('none' as AvatarFrame),
     title: ok('title', s.title) ? s.title : ('none' as TitleId),
+    cardFace: ok('card_face', s.cardFace) ? s.cardFace : ('face-classic' as CardFace),
+    winEffect: ok('win_effect', s.winEffect) ? s.winEffect : ('win-confetti' as WinEffect),
   };
 }
 

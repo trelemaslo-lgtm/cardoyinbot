@@ -340,11 +340,127 @@ begin
   w := public.refund_star_purchase('charge-1');
   assert (w->>'taken')::int = 300 and (select coins from public.users where id = b) = 0, 'refund takes what is left';
   assert not (public.refund_star_purchase('charge-1')->>'refunded')::boolean, 'refund once';
-  assert not has_function_privilege('authenticated', 'public.credit_star_purchase(uuid, bigint, text, integer, text)', 'execute');
+  assert not has_function_privilege('authenticated', 'public.credit_star_purchase(uuid, bigint, text, integer, text, text)', 'execute');
 
   assert not has_function_privilege('anon', 'public.add_coins(uuid, integer, text, text)', 'execute');
   assert not has_function_privilege('authenticated', 'public.buy_premium(uuid, text)', 'execute');
   assert has_function_privilege('service_role', 'public.claim_daily(uuid)', 'execute');
+end $$;
+
+-- seasons, card faces, win effects, holiday promo, referrals by daily activity / typed code, premium stats
+do $$
+declare a uuid := (select id from public.users where telegram_id = 111);
+        b uuid := (select id from public.users where telegram_id = 222);
+        m uuid; k uuid; w jsonb; c0 bigint; ca bigint; on_s text; off_s text; prem timestamptz;
+begin
+  -- exactly one of the two seasons can run at a time; items outside their season are not sold
+  assert not (public.season_active('newyear') and public.season_active('navruz'));
+  assert public.season_active(null), 'regular items are always in season';
+  off_s := case when public.season_active('newyear') then 'navruz' else 'newyear' end;
+  on_s := case when public.season_active('newyear') then 'newyear' when public.season_active('navruz') then 'navruz' end;
+  assert public.season_ends(off_s) is null;
+  update public.users set coins = coins + 5000 where id = a;
+  begin perform public.buy_item(a, 'face-' || off_s); raise exception 'expected season_over';
+  exception when raise_exception then assert sqlerrm = 'season_over', sqlerrm; end;
+  assert (select (x->>'seasonActive')::boolean from jsonb_array_elements(public.get_shop(a)->'items') x where x->>'id' = 'face-' || off_s) = false;
+  -- an owned seasonal item stays usable after its season
+  insert into public.user_cosmetics (user_id, item_id) values (a, 'win-' || case off_s when 'newyear' then 'snow' else 'tulips' end);
+  assert public.update_user_settings(a, jsonb_build_object('winEffect', 'win-' || case off_s when 'newyear' then 'snow' else 'tulips' end))
+    ->'settings'->>'winEffect' like 'win-%';
+  if on_s is not null then
+    c0 := (select coins from public.users where id = a);
+    perform public.buy_item(a, 'face-' || on_s);
+    assert (select coins from public.users where id = a) = c0 - 1500;
+    assert public.season_ends(on_s) > now();
+  end if;
+
+  -- faces and win effects: defaults are free, others owned or Premium
+  assert public.get_me(a)->'settings'->>'cardFace' = 'face-classic';
+  assert public.update_user_settings(a, '{"winEffect":"win-confetti"}')->'settings'->>'winEffect' = 'win-confetti';
+  begin perform public.update_user_settings(a, '{"winEffect":"win-gold"}'); raise exception 'expected not_owned';
+  exception when raise_exception then assert sqlerrm = 'not_owned', sqlerrm; end;
+  begin perform public.update_user_settings(b, '{"cardFace":"face-royal"}'); raise exception 'expected premium_required';
+  exception when raise_exception then assert sqlerrm = 'premium_required', sqlerrm; end;
+  begin perform public.update_user_settings(a, '{"cardFace":"face-nope"}'); raise exception 'expected unknown_skin';
+  exception when raise_exception then assert sqlerrm = 'unknown_skin', sqlerrm; end;
+  perform public.buy_item(a, 'win-gold');
+  assert public.update_user_settings(a, '{"winEffect":"win-gold"}')->'settings'->>'winEffect' = 'win-gold';
+  assert public.get_player_card(a, 'durak')->>'win' = 'win-gold';
+  assert public.get_player_card(b, 'durak')->'felt' = 'null'::jsonb or public.get_player_card(b, 'durak')->>'felt' is null, 'felt only for premium';
+
+  -- holiday promo: bonus on a pack bought while it runs (2 h grace), taken back on refund
+  delete from public.coin_promos;
+  assert public.get_coin_promo() = 'null'::jsonb or public.get_coin_promo() is null;
+  insert into public.coin_promos (id, title, bonus_pct, starts_at, ends_at) values
+    ('test-on', 'On', 30, now() - interval '1 day', now() + interval '1 day'),
+    ('test-grace', 'Grace', 50, now() - interval '2 days', now() - interval '1 hour'),
+    ('test-old', 'Old', 50, now() - interval '9 days', now() - interval '3 hours');
+  assert public.get_coin_promo()->>'id' = 'test-on';
+  assert (public.get_shop(b)->'promo'->>'bonusPct')::int = 30;
+  c0 := (select coins from public.users where id = b);
+  w := public.credit_star_purchase(b, 222, 'cc1100', 100, 'promo-1', 'test-on');
+  assert (w->>'credited')::int = 1100 + 330 and (w->>'bonus')::int = 330, w::text;
+  assert (public.credit_star_purchase(b, 222, 'cc500', 50, 'promo-2', 'test-grace')->>'bonus')::int = 250, 'grace period';
+  assert (public.credit_star_purchase(b, 222, 'cc500', 50, 'promo-3', 'test-old')->>'bonus')::int = 0, 'too late';
+  assert (public.credit_star_purchase(b, 222, 'cc500', 50, 'promo-4', 'nope')->>'credited')::int = 500, 'unknown promo';
+  assert (public.credit_star_purchase(b, 222, 'cc500', 50, 'promo-5')->>'credited')::int = 500, 'no promo';
+  assert (select coins from public.users where id = b) = c0 + 1430 + 750 + 500 + 500 + 500;
+  assert (public.refund_star_purchase('promo-1')->>'taken')::int = 1430, 'refund takes the bonus too';
+  assert (select promo_id from public.star_payments where charge_id = 'promo-3') is null;
+  delete from public.coin_promos;
+
+  -- referral paid when the friend comes back on a second day (no online game needed)
+  perform public.upsert_telegram_user(555, 'Daily', null, null, null, 'uz', false);
+  m := (select id from public.users where telegram_id = 555);
+  assert public.apply_referral(m, (select ref_code from public.users where id = a));
+  ca := (select coins from public.users where id = a);
+  perform public.claim_daily(m);
+  assert (select coins from public.users where id = a) = ca, 'not on the first day';
+  update public.daily_bonus set last_day = public.econ_today() - 1 where user_id = m;
+  perform public.claim_daily(m);
+  assert (select coins from public.users where id = a) = ca + 100, 'inviter paid on day 2';
+  assert exists (select 1 from public.coin_ledger where user_id = m and reason = 'referral_welcome');
+  update public.daily_bonus set last_day = public.econ_today() - 1 where user_id = m;
+  perform public.claim_daily(m);
+  assert (select coins from public.users where id = a) = ca + 100, 'paid once';
+
+  -- typed code: precise errors, pays at once if the friend was already active
+  perform public.upsert_telegram_user(666, 'Typed', null, null, null, 'uz', false);
+  k := (select id from public.users where telegram_id = 666);
+  begin perform public.enter_referral_code(k, 'ffffffffff'); raise exception 'expected bad_code';
+  exception when raise_exception then assert sqlerrm = 'bad_code', sqlerrm; end;
+  begin perform public.enter_referral_code(k, (select ref_code from public.users where id = k)); raise exception 'expected own_code';
+  exception when raise_exception then assert sqlerrm = 'own_code', sqlerrm; end;
+  begin perform public.enter_referral_code(b, (select ref_code from public.users where id = a)); raise exception 'expected referral_too_late';
+  exception when raise_exception then assert sqlerrm = 'referral_too_late', sqlerrm; end;
+  update public.users set created_at = now() - interval '8 days' where id = k;
+  begin perform public.enter_referral_code(k, (select ref_code from public.users where id = a)); raise exception 'expected referral_too_late';
+  exception when raise_exception then assert sqlerrm = 'referral_too_late', sqlerrm; end;
+  update public.users set created_at = now() where id = k;
+  insert into public.daily_bonus (user_id, last_day, streak, total_days) values (k, public.econ_today() - 1, 2, 2);
+  ca := (select coins from public.users where id = a);
+  w := public.enter_referral_code(k, upper((select ref_code from public.users where id = a)));
+  assert (select referred_by from public.users where id = k) = a;
+  assert (select coins from public.users where id = a) = ca + 100, 'active friend pays at once';
+  assert (select coins from public.users where id = k) = 50, 'welcome bonus';
+  begin perform public.enter_referral_code(k, (select ref_code from public.users where id = b)); raise exception 'expected already_referred';
+  exception when raise_exception then assert sqlerrm = 'already_referred', sqlerrm; end;
+
+  -- detailed stats are a Premium perk
+  begin perform public.get_detailed_stats(b); raise exception 'expected premium_required';
+  exception when raise_exception then assert sqlerrm = 'premium_required', sqlerrm; end;
+  prem := (select premium_until from public.users where id = b);
+  update public.users set premium_until = now() + interval '1 day' where id = b;
+  w := public.get_detailed_stats(b);
+  assert (w->'periods'->'all'->>'played')::int = (select count(*) from public.game_history_players where user_id = b), w::text;
+  assert jsonb_array_length(w->'recent') >= 1 and jsonb_array_length(w->'opponents') >= 1, w::text;
+  update public.users set premium_until = prem where id = b;
+
+  assert not has_function_privilege('authenticated', 'public.enter_referral_code(uuid, text)', 'execute');
+  assert not has_function_privilege('anon', 'public.get_detailed_stats(uuid)', 'execute');
+  assert not has_function_privilege('authenticated', 'public.pay_referral(uuid)', 'execute');
+  assert has_function_privilege('service_role', 'public.get_coin_promo()', 'execute');
+  assert (select sum(delta) from public.coin_ledger where user_id = a) = (select coins from public.users where id = a) - 5000, 'ledger + manual top-up';
 end $$;
 
 -- RLS as authenticated user 111
@@ -352,7 +468,7 @@ select set_config('request.jwt.claims', json_build_object('sub', (select id from
 set role authenticated;
 do $$ begin
   assert (select count(*) from public.user_settings) = 1, 'sees only own settings';
-  assert (select count(*) from public.users) = 3, 'sees public profiles';
+  assert (select count(*) from public.users) = 5, 'sees public profiles';
   begin perform count(*) from public.coin_ledger; raise exception 'expected denied';
   exception when insufficient_privilege then null; end;
   assert (select count(*) from public.game_history_players) = 4, 'own games visible, no recursion';
@@ -371,7 +487,7 @@ end $$;
 reset role;
 
 set role service_role;
-do $$ begin assert (select count(*) from public.user_settings) = 3, 'service role bypasses RLS'; end $$;
+do $$ begin assert (select count(*) from public.user_settings) = 5, 'service role bypasses RLS'; end $$;
 reset role;
 \echo ALL DATABASE ASSERTIONS PASSED
 SQL
@@ -381,3 +497,6 @@ SQL
 echo "→ seed is idempotent"
 "${PSQL[@]}" -f database/migrations/0006_economy.sql -f database/migrations/0007_payments.sql
 echo "→ 0006 and 0007 are re-runnable"
+"${PSQL[@]}" -f database/migrations/0008_win_effect_kind.sql
+"${PSQL[@]}" -f database/migrations/0009_seasons.sql
+echo "→ 0008 and 0009 are re-runnable (run after 0006/0007 restores the latest functions)"

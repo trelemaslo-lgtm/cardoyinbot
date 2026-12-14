@@ -1,5 +1,5 @@
 import type {
-  AchievementTrack, ClaimAchievementResponse, CoinPackId, PremiumPlanId, ShopResponse, WalletResponse,
+  AchievementTrack, DetailedStats, ClaimAchievementResponse, CoinPackId, PremiumPlanId, ShopResponse, WalletResponse,
   ApiError, AuthResponse, CreateRoomRequest, FriendsResponse, GameType, HistoryEntry, JoinResponse, LeaderboardResponse, MeResponse, ProgressResponse, RoomInfo, SettingsPatch,
 } from '@card-arena/shared-types';
 import { tr } from '../i18n';
@@ -62,6 +62,8 @@ export const api = {
   history: () => request<HistoryEntry[]>('/v1/me/history'),
   progress: () => request<ProgressResponse>('/v1/me/progress'),
   wallet: () => request<WalletResponse>('/v1/me/wallet'),
+  enterReferral: (code: string) => request<WalletResponse>('/v1/me/referral', { method: 'POST', body: JSON.stringify({ code }) }),
+  detailedStats: () => request<DetailedStats>('/v1/me/stats'),
   claimDaily: () => request<WalletResponse>('/v1/me/daily', { method: 'POST', body: '{}' }),
   achievements: () => request<AchievementTrack[]>('/v1/me/achievements'),
   claimAchievement: (id: string) =>
@@ -84,7 +86,13 @@ const RULE_TEXT: Record<string, string> = {
   daily_claimed: 'Бонус за сегодня уже получен',
   'payments unavailable': 'Оплата сейчас недоступна, попробуйте позже',
   nothing_to_claim: 'Награда уже получена',
-  unknown_skin: 'Сервер не обновлён: в Supabase нужно выполнить 0006_economy.sql',
+  unknown_skin: 'Сервер не обновлён: в Supabase нужно выполнить 0009_seasons.sql',
+  season_over: 'Сезон закончился — этот предмет больше не продаётся',
+  already_referred: 'Вы уже приглашены другом',
+  bad_code: 'Код не найден',
+  own_code: 'Это ваш собственный код',
+  referral_too_late: 'Код можно ввести только в первые 7 дней и до первой онлайн-партии',
+  'invalid code': 'Код — 10 символов (буквы a–f и цифры)',
 };
 
 /** A message for people, in place of the API's technical error text. */

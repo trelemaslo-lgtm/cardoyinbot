@@ -361,3 +361,32 @@ a {
   -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent);
   mask-image: linear-gradient(180deg, #000 78%, transparent);
 }
+
+/* ---------- Seasons ---------- */
+.ca-backdrop[data-felt='winter'] { --ca-felt: radial-gradient(circle, rgba(255,255,255,.55) 0 1.2px, transparent 1.8px) 0 0/43px 47px, radial-gradient(circle, rgba(219,234,254,.4) 0 1px, transparent 1.5px) 17px 23px/61px 53px, radial-gradient(120% 90% at 50% 0%, #2a64a8 0%, #0c2a52 55%, #05101f 100%); }
+[data-theme='light'] .ca-backdrop[data-felt='winter'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #dbeafe 0%, #eff6ff 60%, #f4f7fc 100%); }
+.ca-backdrop[data-felt='spring'] { --ca-felt: radial-gradient(circle, rgba(249,168,212,.45) 0 1.6px, transparent 2.2px) 0 0/51px 45px, radial-gradient(circle, rgba(253,230,138,.35) 0 1.2px, transparent 1.8px) 23px 19px/47px 59px, radial-gradient(120% 90% at 50% 0%, #3a8f4a 0%, #14421f 55%, #06140a 100%); }
+[data-theme='light'] .ca-backdrop[data-felt='spring'] { --ca-felt: radial-gradient(120% 90% at 50% 0%, #dcfce7 0%, #f0fdf4 60%, #f4f7fc 100%); }
+
+.ca-season-newyear {
+  background:
+    radial-gradient(circle, rgba(255,255,255,.7) 0 1.2px, transparent 1.8px) 0 0/29px 31px,
+    radial-gradient(80% 120% at 0% 0%, #dc2626 0%, transparent 60%),
+    linear-gradient(135deg, #14532d 0%, #0f3d26 60%, #1e3a8a 100%);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.25), 0 14px 30px -14px rgba(220,38,38,.6);
+  animation: ca-snowdrift 9s linear infinite;
+}
+.ca-season-navruz {
+  background:
+    radial-gradient(circle, rgba(253,230,138,.7) 0 1.3px, transparent 2px) 0 0/31px 29px,
+    radial-gradient(80% 120% at 0% 0%, #ec4899 0%, transparent 60%),
+    linear-gradient(135deg, #15803d 0%, #166534 60%, #a16207 100%);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.25), 0 14px 30px -14px rgba(236,72,153,.6);
+  animation: ca-snowdrift 12s linear infinite;
+}
+@keyframes ca-snowdrift { to { background-position: 0 310px, 0 0, 0 0; } }
+.ca-promo {
+  background: radial-gradient(90% 120% at 50% 0%, #ef4444 0%, #9f1239 55%, #4c0519 100%);
+  box-shadow: inset 0 0 0 1px rgba(255,247,204,.35), 0 14px 30px -14px rgba(239,68,68,.7);
+}
+@media (prefers-reduced-motion: reduce) { .ca-season-newyear, .ca-season-navruz { animation: none; } }

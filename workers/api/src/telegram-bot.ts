@@ -1,4 +1,4 @@
-import { coinPack, parseStarPayload, type CoinPackId } from '@card-arena/shared-types';
+import { coinPack, parseStarPayload, promoBonus, type CoinPackId, type CoinPromo } from '@card-arena/shared-types';
 import type { Env } from './env';
 import { DbError, rpc } from './supabase';
 
@@ -60,14 +60,18 @@ export async function ensureWebhook(env: Env, origin: string): Promise<void> {
   webhookReady = url;
 }
 
-export async function createCoinInvoice(env: Env, userId: string, packId: CoinPackId): Promise<string> {
+export async function createCoinInvoice(env: Env, userId: string, packId: CoinPackId, promo: CoinPromo | null = null): Promise<string> {
   const pack = coinPack(packId)!;
+  const bonus = promoBonus(pack.coins, promo);
+  const total = pack.coins + bonus;
   const res = await botApi<string>(env, 'createInvoiceLink', {
-    title: `${pack.coins.toLocaleString('ru-RU')} CardCoin`,
-    description: 'CardCoin для оформления и Премиума в CARD ARENA. Не передаётся другим игрокам и не участвует в ставках.',
-    payload: `cc|${pack.id}|${userId}`,
+    title: `${total.toLocaleString('ru-RU')} CardCoin`,
+    description:
+      (bonus > 0 ? `${promo!.title}: +${bonus} CC в подарок. ` : '') +
+      'CardCoin для оформления и Премиума в CARD ARENA. Не передаётся другим игрокам и не участвует в ставках.',
+    payload: `cc|${pack.id}|${userId}${promo && bonus > 0 ? `|${promo.id}` : ''}`,
     currency: 'XTR',
-    prices: [{ label: `${pack.coins} CardCoin`, amount: pack.stars }],
+    prices: [{ label: `${total} CardCoin`, amount: pack.stars }],
   });
   if (!res.ok || typeof res.result !== 'string') throw new Error(`createInvoiceLink failed: ${res.description ?? 'unknown'}`);
   return res.result;
@@ -106,14 +110,17 @@ export async function handleUpdate(env: Env, u: TgUpdate): Promise<void> {
       console.error('payment with unexpected payload', paid.telegram_payment_charge_id);
       return;
     }
+    let credited: number = p.pack.coins;
     try {
-      await rpc(env, 'credit_star_purchase', {
+      const r = await rpc<{ credited?: number }>(env, 'credit_star_purchase', {
         p_user_id: p.userId,
         p_telegram_id: m.from.id,
         p_pack: p.pack.id,
         p_stars: paid.total_amount,
         p_charge_id: paid.telegram_payment_charge_id,
+        p_promo: p.promo,
       });
+      if (typeof r?.credited === 'number') credited = r.credited;
     } catch (e) {
       // A rule violation (wrong amount or buyer) will not get better by retrying: log it for a manual refund.
       if (e instanceof DbError && e.code === 'P0001') {
@@ -122,7 +129,7 @@ export async function handleUpdate(env: Env, u: TgUpdate): Promise<void> {
       }
       throw e;
     }
-    await botApi(env, 'sendMessage', { chat_id: m.chat.id, text: `✅ Зачислено ${p.pack.coins} CardCoin. Спасибо!` }).catch(() => null);
+    await botApi(env, 'sendMessage', { chat_id: m.chat.id, text: `✅ Зачислено ${credited} CardCoin. Спасибо!` }).catch(() => null);
     return;
   }
 

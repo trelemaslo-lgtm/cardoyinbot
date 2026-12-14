@@ -94,3 +94,13 @@ Each phase ends with a working, tested project.
 
 Security audit, bundle and message-size optimisation, a **100 CCU / 25-room load test against a deployed
 environment** (`tests/load`), free-tier usage measurements, and production rollout.
+
+### Seasons, promos and premium perks (migrations 0008 + 0009)
+- Seasonal collections (New Year Dec 1 – Jan 15, Navruz Mar 1 – Apr 5, Tashkent time): card back, card faces, table, win effect; sold only in season, kept forever.
+- Card face themes (classic / New Year / Navruz / royal-premium) and victory animations (confetti, fireworks, gold, snow, tulips, card storm, crown) — others see the winner's effect.
+- Sound emotes at the table (2 free, 6 premium).
+- Premium: room design (host's felt for everyone in the room) and detailed stats page (`GET /v1/me/stats`).
+- Holiday CC promos (`coin_promos`): bonus % named in the Stars invoice, 2 h grace, taken back on refund.
+- Referral reward now on the friend's first online game OR second daily-bonus day; codes can be typed by hand within 7 days (`POST /v1/me/referral`).
+- Voice messages: playback unlocked inside the tap, WebAudio fallback, prefetch of the latest five.
+- Deploy: run 0008 on its own, then 0009. Do not re-run 0006/0007 afterwards without re-running 0008/0009.

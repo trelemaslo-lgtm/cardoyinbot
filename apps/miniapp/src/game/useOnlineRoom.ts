@@ -1,3 +1,4 @@
+import { playSoundEmote } from '../lib/sound';
 import type { ChatMessage, ClientMsg, LastAct, PlayerResult, RoomInfo, ServerMsg } from '@card-arena/shared-types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiRequestError, errorText } from '../lib/api';
@@ -125,6 +126,7 @@ export function useOnlineRoom(code: string) {
             break;
           case 'emote':
             setEmotes((cur) => ({ ...cur, [m.seat]: { e: m.e, id: Date.now() } }));
+            if (m.e.startsWith('snd:')) playSoundEmote(m.e);
             break;
           case 'chatHistory':
             setChat(m.messages);

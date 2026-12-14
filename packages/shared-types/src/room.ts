@@ -22,6 +22,8 @@ export interface RoomSeat {
   frame?: string;
   /** Title id ('none' when there is none). */
   title?: string;
+  /** Victory animation id the others see when this player wins. */
+  win?: string;
 }
 
 export interface RoomInfo {
@@ -41,6 +43,8 @@ export interface RoomInfo {
   matchNo: number;
   /** Lobby: pending requests to swap seats between two players (seat numbers). */
   swaps: { from: number; to: number }[];
+  /** Premium room design: the host's table cloth, shown to everyone in the room (null = each player's own). */
+  felt?: string | null;
 }
 
 export interface PlayerResult {

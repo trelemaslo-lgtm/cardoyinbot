@@ -8,7 +8,7 @@ import { HUMAN, useBotGame, type BotGameConfig } from '../game/useBotGame';
 import { haptic } from '../lib/telegram';
 import { sfx } from '../lib/sound';
 import { useMe } from '../state/session';
-import { Confetti } from '../game/Confetti';
+import { WinEffect } from '../game/WinEffect';
 import { tr } from '../i18n';
 
 function readConfig(p: URLSearchParams): BotGameConfig {
@@ -56,7 +56,7 @@ export function BotGamePage() {
       <AnimatePresence>
         {finished && (
           <motion.div className="fixed inset-0 z-50 grid place-items-center bg-black/55 px-6 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            {!iLost && !draw && <Confetti />}
+            {!iLost && !draw && <WinEffect kind={me.settings.winEffect} />}
             <Glass strong className="w-full max-w-sm p-6 text-center" initial={{ scale: 0.85, y: 20 }} animate={{ scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 22 }}>
               <div className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent/15 text-accent">
                 <Trophy className="size-8" />

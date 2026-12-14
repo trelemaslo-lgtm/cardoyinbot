@@ -1,3 +1,4 @@
+import { CardFaceContext } from '@card-arena/ui';
 import { MotionConfig } from 'framer-motion';
 import { Component, lazy as reactLazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
@@ -77,6 +78,7 @@ const ThousandGamePage = lazy(() => import('./pages/ThousandGame').then((m) => (
 const RoomPage = lazy(() => import('./pages/Room').then((m) => ({ default: m.RoomPage })));
 const ShopPage = lazy(() => import('./pages/Shop').then((m) => ({ default: m.ShopPage })));
 const InvitePage = lazy(() => import('./pages/Invite').then((m) => ({ default: m.InvitePage })));
+const StatsPage = lazy(() => import('./pages/Stats').then((m) => ({ default: m.StatsPage })));
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
 
 function Gate() {
@@ -89,6 +91,7 @@ function Gate() {
   if (status === 'error' || !me) return <ErrorScreen message={error ?? tr('Неизвестная ошибка')} onRetry={retry} />;
 
   return (
+    <CardFaceContext.Provider value={me.settings.cardFace ?? 'face-classic'}>
     <AppShell>
       <PageErrorBoundary resetKey={location.pathname}>
       <Suspense fallback={<div className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-40" /><Skeleton className="h-40" /></div>}>
@@ -105,6 +108,7 @@ function Gate() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/shop" element={<ShopPage />} />
           <Route path="/invite" element={<InvitePage />} />
+          <Route path="/stats" element={<StatsPage />} />
           <Route path="/room/:code" element={<RoomPage />} />
           <Route path="/bot" element={<BotSetupPage />} />
           <Route path="/bot/game" element={<BotGamePage />} />
@@ -119,6 +123,7 @@ function Gate() {
       </Suspense>
       </PageErrorBoundary>
     </AppShell>
+    </CardFaceContext.Provider>
   );
 }
 

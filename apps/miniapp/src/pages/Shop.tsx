@@ -1,15 +1,16 @@
 import { Check, Crown, Lock, Sparkles } from 'lucide-react';
 import { motion } from 'framer-motion';
 import {
-  AVATAR_FRAMES, CARD_SKINS, COIN_PACKS, PREMIUM_PLANS, TABLE_SKIN_INFO, TABLE_SKINS, TITLES,
-  type AvatarFrame, type CardSkin, type CoinPackId, type PremiumPlanId, type SettingsPatch, type TableSkin, type TitleId,
+  AVATAR_FRAMES, CARD_FACES, CARD_SKINS, COIN_PACKS, PREMIUM_PLANS, TABLE_SKIN_INFO, TABLE_SKINS, TITLES, WIN_EFFECT_INFO, WIN_EFFECTS, promoBonus,
+  type AvatarFrame, type CardFace, type CardSkin, type CoinPackId, type PremiumPlanId, type SettingsPatch, type ShopResponse, type TableSkin, type TitleId, type WinEffect,
 } from '@card-arena/shared-types';
+import { WinEffect as WinEffectPlay } from '../game/WinEffect';
 import { TiltCard } from '../components/TiltCard';
 import { PlayingCard } from '@card-arena/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { Coins, PremiumBurst, TitleLabel } from '../components/Economy';
-import { Button, Glass, PageHeader, Segmented, cx } from '../components/ui';
+import { Button, Glass, PageHeader, cx } from '../components/ui';
 import { api, errorText } from '../lib/api';
 import { itemInfo, itemStatus, premiumOf, type ItemKind } from '../lib/cosmetics';
 import { haptic, openInvoice } from '../lib/telegram';
@@ -17,12 +18,34 @@ import { sfx } from '../lib/sound';
 import { useMe, useSession } from '../state/session';
 import { fmtDate, tr } from '../i18n';
 
-type Tab = 'card_back' | 'table' | 'avatar_frame' | 'title';
+type Tab = 'card_back' | 'card_face' | 'table' | 'win_effect' | 'avatar_frame' | 'title';
+
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'card_back', label: 'Рубашки' },
+  { value: 'card_face', label: 'Карты' },
+  { value: 'table', label: 'Столы' },
+  { value: 'win_effect', label: 'Победа' },
+  { value: 'avatar_frame', label: 'Рамки' },
+  { value: 'title', label: 'Титулы' },
+];
+
+const SEASON_NAME = { newyear: 'Новый год', navruz: 'Навруз' } as const;
+
+/** "3 д 4 ч" until a date. */
+function left(iso: string): string {
+  const ms = Math.max(0, new Date(iso).getTime() - Date.now());
+  const d = Math.floor(ms / 86_400_000);
+  const h = Math.floor((ms % 86_400_000) / 3_600_000);
+  return d > 0 ? tr('{0} д {1} ч', { 0: d, 1: h }) : tr('{0} ч', { 0: Math.max(1, h) });
+}
 
 const PERKS = [
-  'Премиум-рубашки, столы, рамки и титулы',
+  'Премиум-рубашки, карты, столы, рамки и титулы',
   'Золотое имя и анимация входа в лобби',
-  'Премиум-реакции за столом',
+  'Премиум-реакции и звуковые реакции за столом',
+  'Свой дизайн комнаты: ваш стол видят все гости',
+  'Подробная статистика игр',
+  'Особые анимации победы',
   'Ежедневный бонус ×2',
   '+50% CardCoin за онлайн-партии',
 ];
@@ -35,25 +58,44 @@ export function ShopPage() {
   const [confirm, setConfirm] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [burst, setBurst] = useState(false);
+  const [shop, setShop] = useState<ShopResponse | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
   const premium = premiumOf(me);
   const endBurst = useCallback(() => setBurst(false), []);
   useEffect(() => {
-    api.shop().then(setWallet).catch((e) => setError(errorText(e)));
+    api.shop().then((x) => { setShop(x); setWallet(x); }).catch((e) => setError(errorText(e)));
     refresh().catch(() => undefined);
   }, [setWallet, refresh]);
 
-  const ids: string[] =
-    tab === 'card_back'
-      ? CARD_SKINS.filter((id) => { const i = itemInfo('card_back', id); return i?.price || i?.premium; })
-      : tab === 'table'
-        ? TABLE_SKINS.filter((id) => { const i = itemInfo('table', id); return i?.price || i?.premium; })
-        : tab === 'avatar_frame'
-          ? AVATAR_FRAMES.filter((id) => id !== 'none')
-          : TITLES.filter((id) => id !== 'none');
+  const forSale = (kind: ItemKind) => (id: string) => { const i = itemInfo(kind, id); return !!(i?.price || i?.premium); };
+  const serverItem = (id: string) => shop?.items.find((x) => x.id === id);
+  /** Seasonal items that are not on sale now are shown only to their owners. */
+  const visible = (kind: ItemKind) => (id: string) => {
+    const season = itemInfo(kind, id)?.season;
+    if (!season) return true;
+    const active = serverItem(id)?.seasonActive ?? false;
+    return active || itemStatus(me, kind, id) === 'ok';
+  };
+  const ids: string[] = (
+    tab === 'card_back' ? CARD_SKINS.filter(forSale('card_back'))
+    : tab === 'card_face' ? [...CARD_FACES]
+    : tab === 'table' ? TABLE_SKINS.filter(forSale('table'))
+    : tab === 'win_effect' ? [...WIN_EFFECTS]
+    : tab === 'avatar_frame' ? AVATAR_FRAMES.filter((id) => id !== 'none')
+    : TITLES.filter((id) => id !== 'none')
+  ).filter(visible(tab));
 
   const current = (kind: ItemKind) =>
-    kind === 'card_back' ? me.settings.cardSkin : kind === 'table' ? me.settings.tableSkin : kind === 'avatar_frame' ? me.settings.avatarFrame : me.settings.title;
+    kind === 'card_back' ? me.settings.cardSkin
+    : kind === 'table' ? me.settings.tableSkin
+    : kind === 'card_face' ? me.settings.cardFace
+    : kind === 'win_effect' ? me.settings.winEffect
+    : kind === 'avatar_frame' ? me.settings.avatarFrame : me.settings.title;
+  const seasonal = shop?.items.filter((x) => x.season && x.seasonActive) ?? [];
+  const seasonEnds = seasonal[0]?.seasonEnds ?? null;
+  const seasonId = seasonal[0]?.season ?? null;
+  const promo = shop?.promo ?? null;
 
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);
@@ -71,8 +113,9 @@ export function ShopPage() {
 
   const buy = (id: string) =>
     run(id, async () => {
-      const shop = await api.buyItem(id);
-      setWallet(shop);
+      const res = await api.buyItem(id);
+      setShop(res);
+      setWallet(res);
       await refresh();
       haptic.notify('success');
       sfx.success();
@@ -81,7 +124,11 @@ export function ShopPage() {
   const equip = (kind: ItemKind, id: string) =>
     run(id, async () => {
       const patch: SettingsPatch =
-        kind === 'card_back' ? { cardSkin: id as CardSkin } : kind === 'table' ? { tableSkin: id as TableSkin } : kind === 'avatar_frame' ? { avatarFrame: id as AvatarFrame } : { title: id as TitleId };
+        kind === 'card_back' ? { cardSkin: id as CardSkin }
+        : kind === 'table' ? { tableSkin: id as TableSkin }
+        : kind === 'card_face' ? { cardFace: id as CardFace }
+        : kind === 'win_effect' ? { winEffect: id as WinEffect }
+        : kind === 'avatar_frame' ? { avatarFrame: id as AvatarFrame } : { title: id as TitleId };
       await updateSettings(patch);
       sfx.card();
     });
@@ -124,8 +171,9 @@ export function ShopPage() {
 
   const buyPremium = (plan: PremiumPlanId) =>
     run(`plan:${plan}`, async () => {
-      const shop = await api.buyPremium(plan);
-      setWallet(shop);
+      const res = await api.buyPremium(plan);
+      setShop(res);
+      setWallet(res);
       await refresh();
       haptic.notify('success');
       sfx.success();
@@ -193,6 +241,31 @@ export function ShopPage() {
         )}
       </motion.div>
 
+      {seasonId && seasonEnds && (
+        <motion.button
+          type="button"
+          onClick={() => { haptic.tap(); setTab('card_back'); setConfirm(null); document.getElementById('shop-items')?.scrollIntoView({ behavior: 'smooth' }); }}
+          className={cx('ca-season relative mt-4 flex w-full items-center gap-3 overflow-hidden rounded-3xl p-4 text-left text-white', seasonId === 'newyear' ? 'ca-season-newyear' : 'ca-season-navruz')}
+          initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+        >
+          <span className="text-4xl drop-shadow">{seasonId === 'newyear' ? '🎄' : '🌷'}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-black">{tr('Коллекция «{0}»', { 0: tr(SEASON_NAME[seasonId]) })}</span>
+            <span className="block text-xs font-semibold opacity-85">{tr('Рубашка, карты, стол и анимация победы — только до конца сезона')}</span>
+          </span>
+          <span className="rounded-full bg-black/30 px-2.5 py-1 text-xs font-extrabold whitespace-nowrap tabular-nums">⏳ {left(seasonEnds)}</span>
+        </motion.button>
+      )}
+
+      {promo && (
+        <div className="ca-promo relative mt-4 overflow-hidden rounded-3xl p-4 text-center">
+          <div className="ca-back-shine pointer-events-none absolute inset-0 opacity-50" />
+          <p className="relative text-xs font-extrabold tracking-widest text-[#fff7cc] uppercase">🎁 {tr(promo.title)}</p>
+          <p className="relative mt-1 text-2xl font-black text-white">{tr('+{0}% CardCoin', { 0: promo.bonusPct })}</p>
+          <p className="relative text-xs font-semibold text-white/80">{tr('ко всем пакетам · ещё {0}', { 0: left(promo.endsAt) })}</p>
+        </div>
+      )}
+
       <div className="mt-6 mb-3 flex items-end justify-between">
         <h2 className="text-xs font-bold tracking-[0.18em] text-muted uppercase">{tr('Пополнить CardCoin')}</h2>
         <span className="text-[11px] font-semibold text-muted">{tr('оплата Telegram Stars ⭐')}</span>
@@ -209,9 +282,10 @@ export function ShopPage() {
             aria-label={tr('{0} CardCoin за {1} Stars', { 0: p.coins, 1: p.stars })}
             className={cx('glass relative flex flex-col items-center rounded-2xl px-1 pt-3 pb-2 disabled:opacity-60', i === COIN_PACKS.length - 1 && 'ring-1 ring-[#f5c542]/60')}
           >
-            {p.bonus > 0 && <span className="absolute -top-2 rounded-full bg-danger px-1.5 text-[10px] font-extrabold text-white">+{p.bonus}%</span>}
+            {(p.bonus > 0 || promo) && <span className="absolute -top-2 rounded-full bg-danger px-1.5 text-[10px] font-extrabold text-white">+{p.bonus + (promo?.bonusPct ?? 0)}%</span>}
             <CoinStack n={i + 2} />
-            <Coins value={p.coins} className="mt-1 text-sm" />
+            <Coins value={p.coins + promoBonus(p.coins, promo)} className="mt-1 text-sm" />
+            {promo && <span className="text-[10px] text-muted line-through tabular-nums">{p.coins.toLocaleString('ru-RU')}</span>}
             <span className="mt-1.5 w-full rounded-xl bg-accent-gradient py-1 text-center text-xs font-extrabold text-on-accent">
               {busy === `pack:${p.id}` || paying === p.id ? '…' : `⭐ ${p.stars}`}
             </span>
@@ -219,18 +293,18 @@ export function ShopPage() {
         ))}
       </div>
 
-      <div className="mt-5">
-        <Segmented
-          size="sm"
-          value={tab}
-          onChange={(t) => { setTab(t); setConfirm(null); }}
-          options={[
-            { value: 'card_back', label: tr('Рубашки') },
-            { value: 'table', label: tr('Столы') },
-            { value: 'avatar_frame', label: tr('Рамки') },
-            { value: 'title', label: tr('Титулы') },
-          ]}
-        />
+      <div id="shop-items" className="-mx-5 mt-5 flex scroll-mt-20 gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+        {TABS.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            onClick={() => { haptic.tap(); setTab(t.value); setConfirm(null); }}
+            aria-pressed={tab === t.value}
+            className={cx('h-9 shrink-0 rounded-full px-4 text-sm font-bold transition-colors', tab === t.value ? 'bg-accent-gradient text-on-accent' : 'glass text-muted')}
+          >
+            {tr(t.label)}
+          </button>
+        ))}
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-3">
@@ -242,8 +316,25 @@ export function ShopPage() {
           return (
             <Glass key={id} className={cx('relative flex flex-col items-center px-3 pt-4 pb-3', worn && 'outline-2 outline-solid outline-accent')}>
               {info.premium && <span className="absolute top-2 left-2 text-sm" title={tr('Премиум')}>👑</span>}
+              {info.season && (
+                <span className={cx('absolute top-2 right-2 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold text-white', info.season === 'newyear' ? 'bg-[#b91c1c]' : 'bg-[#15803d]')}>
+                  {info.season === 'newyear' ? '🎄' : '🌷'} {serverItem(id)?.seasonEnds ? left(serverItem(id)!.seasonEnds!) : tr('сезон')}
+                </span>
+              )}
               <div className="grid h-[86px] place-items-center">
                 {tab === 'card_back' && <TiltCard radius={5}><PlayingCard faceDown skin={id as CardSkin} width={58} /></TiltCard>}
+                {tab === 'card_face' && (
+                  <TiltCard radius={5} className="relative h-[82px] w-[96px]">
+                    <PlayingCard suit="hearts" rank="K" width={56} faceTheme={id as CardFace} style={{ position: 'absolute', left: 0, top: 2, transform: 'rotate(-8deg)' }} />
+                    <PlayingCard suit="spades" rank="A" width={56} faceTheme={id as CardFace} style={{ position: 'absolute', right: 0, top: 0, transform: 'rotate(7deg)' }} />
+                  </TiltCard>
+                )}
+                {tab === 'win_effect' && (
+                  <button type="button" onClick={() => { haptic.tap(); setPreview(null); setTimeout(() => setPreview(id), 30); setTimeout(() => setPreview((v) => (v === id ? null : v)), 4500); }} className="flex flex-col items-center gap-1" aria-label={tr('Посмотреть анимацию')}>
+                    <span className="grid size-14 place-items-center rounded-2xl bg-surface-strong text-3xl ring-1 ring-line">{WIN_EFFECT_INFO[id as WinEffect].icon}</span>
+                    <span className="text-[11px] font-bold text-accent">▶ {tr('Посмотреть')}</span>
+                  </button>
+                )}
                 {tab === 'table' && (
                   <span className="grid h-[70px] w-[120px] place-items-center rounded-2xl ring-1 ring-white/15" style={{ background: `radial-gradient(110% 90% at 50% 0%, ${TABLE_SKIN_INFO[id as TableSkin].color}, #07070a 120%)` }}>
                     <PlayingCard faceDown skin={me.settings.cardSkin} width={30} />
@@ -265,6 +356,8 @@ export function ShopPage() {
                   ) : (
                     <Button variant="secondary" block className="h-9 text-sm" loading={busy === id} onClick={() => void equip(tab, id)}>{tr('Надеть')}</Button>
                   )
+                ) : status === 'not_owned' && info.season && serverItem(id) && !serverItem(id)!.seasonActive ? (
+                  <span className="flex h-9 items-center justify-center text-xs font-bold text-muted">{tr('Сезон закончился')}</span>
                 ) : status === 'not_owned' ? (
                   <Button
                     block
@@ -292,6 +385,7 @@ export function ShopPage() {
         {tr('CardCoin тратится только на оформление и Премиум. Его нельзя передать другому игроку, вывести или поставить на кон — на результат партий он не влияет.')}
       </p>
 
+      {preview && <WinEffectPlay key={preview} kind={preview} />}
       <PremiumBurst show={burst} title={tr('Премиум')} subtitle={tr('Добро пожаловать в клуб!')} onDone={endBurst} />
     </div>
   );

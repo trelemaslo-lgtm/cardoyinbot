@@ -118,14 +118,16 @@ export function Chat({ r, you, className, toastClassName }: { r: OnlineRoom; you
               </div>
               <div ref={listRef} className="min-h-32 flex-1 space-y-1.5 overflow-y-auto px-1 py-1">
                 {r.chat.length === 0 && <p className="py-8 text-center text-sm text-muted">{tr('Сообщений пока нет. Напишите первым!')}</p>}
-                {r.chat.map((m) => {
+                {r.chat.map((m, idx) => {
                   const mine = m.seat === you;
+                  // Download only the latest few voice messages ahead of time (the rest on tap).
+                  const prefetch = !!m.voice && r.chat.slice(idx + 1).filter((x) => x.voice).length < 5;
                   return (
                     <div key={m.id} className={cx('flex', mine ? 'justify-end' : 'justify-start')}>
                       <div className={cx('max-w-[80%] rounded-2xl px-3 py-1.5 text-sm', mine ? 'rounded-br-md bg-accent text-on-accent' : 'rounded-bl-md bg-surface-strong')}>
                         {!mine && <p className="text-[11px] font-bold text-accent">{m.name}</p>}
                         {m.voice ? (
-                          <VoiceBubble id={m.id} ms={m.voice.ms} mine={mine} audio={r.voices[m.id]} request={(id) => r.send({ t: 'voiceGet', id })} />
+                          <VoiceBubble id={m.id} ms={m.voice.ms} mine={mine} prefetch={prefetch} audio={r.voices[m.id]} request={(id) => r.send({ t: 'voiceGet', id })} />
                         ) : (
                           <p className="break-words whitespace-pre-wrap">{m.text}</p>
                         )}
